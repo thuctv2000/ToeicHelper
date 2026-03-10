@@ -1,11 +1,5 @@
-//
-//  ToeicHelperApp.swift
-//  ToeicHelper
-//
-//  Created by Thục on 10/3/26.
-//
-
 import SwiftUI
+import SwiftData
 
 @main
 struct ToeicHelperApp: App {
@@ -13,5 +7,6 @@ struct ToeicHelperApp: App {
         WindowGroup {
             ContentView()
         }
+        .modelContainer(for: Vocabulary.self)
     }
 }
