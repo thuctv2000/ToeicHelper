@@ -65,17 +65,24 @@ struct ContentView: View {
         #endif
     }
 
-    // MARK: - macOS Layout (2 panels)
+    // MARK: - macOS Layout (3 panels)
     #if os(macOS)
+    @State private var macTab: Int = 0
+
     private var macOSLayout: some View {
         HSplitView {
             NotepadView()
-                .frame(minWidth: 280, idealWidth: 320)
+                .frame(minWidth: 260, idealWidth: 300)
 
             vocabularyListView
-                .frame(minWidth: 400)
+                .frame(minWidth: 350)
+
+            NavigationStack {
+                FlashCardDeckView()
+            }
+            .frame(minWidth: 400, idealWidth: 450)
         }
-        .frame(minWidth: 750, minHeight: 450)
+        .frame(minWidth: 1050, minHeight: 500)
     }
     #endif
 
@@ -99,6 +106,15 @@ struct ContentView: View {
             }
             .tabItem {
                 Label("Từ vựng", systemImage: "book.fill")
+            }
+
+            NavigationStack {
+                FlashCardDeckView()
+                    .navigationTitle("Flash Cards")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+            .tabItem {
+                Label("Flash Cards", systemImage: "rectangle.on.rectangle.angled")
             }
         }
     }

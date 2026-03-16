@@ -7,6 +7,6 @@ struct ToeicHelperApp: App {
         WindowGroup {
             ContentView()
         }
-        .modelContainer(for: Vocabulary.self)
+        .modelContainer(for: [Vocabulary.self, FlashCard.self])
     }
 }
