@@ -78,7 +78,7 @@ struct ContentView: View {
                 .frame(minWidth: 350)
 
             NavigationStack {
-                FlashCardDeckView()
+                StudySetListView()
             }
             .frame(minWidth: 400, idealWidth: 450)
         }
@@ -109,9 +109,7 @@ struct ContentView: View {
             }
 
             NavigationStack {
-                FlashCardDeckView()
-                    .navigationTitle("Flash Cards")
-                    .navigationBarTitleDisplayMode(.inline)
+                StudySetListView()
             }
             .tabItem {
                 Label("Flash Cards", systemImage: "rectangle.on.rectangle.angled")

@@ -1,6 +1,29 @@
 import Foundation
 import SwiftData
 
+/// Trạng thái học của một thẻ — suy ra từ dữ liệu, KHÔNG lưu cứng.
+/// "waiting" và "due" là cùng một thẻ tại hai thời điểm (so `nextReviewDate` với hiện tại).
+enum LearningState: String {
+    case notStarted   // Chưa học
+    case waiting      // Đang chờ (đã lên lịch, chưa tới hạn)
+    case due          // Cần ôn (đã tới hạn)
+    case mastered     // Đã thuộc (đánh dấu thủ công)
+
+    var label: String {
+        switch self {
+        case .notStarted: return "Chưa học"
+        case .waiting: return "Đang chờ"
+        case .due: return "Cần ôn"
+        case .mastered: return "Đã thuộc"
+        }
+    }
+}
+
+/// Độ khó người dùng chọn khi học một thẻ — quyết định mức giãn lịch ôn.
+enum ReviewDifficulty {
+    case hard, medium, easy
+}
+
 @Model
 final class FlashCard {
     var english: String
@@ -10,13 +33,17 @@ final class FlashCard {
     var example: String
 
     // SRS (Spaced Repetition System)
-    var level: Int          // 0 = new, 1-5 = learning levels
+    var level: Int          // 0 = new, tăng dần khi nhớ tốt
     var nextReviewDate: Date
     var correctCount: Int
     var wrongCount: Int
     var lastReviewedAt: Date?
 
     var isFromBuiltIn: Bool // true = from bundled TOEIC data
+    var isMastered: Bool    // true = đã thuộc (đặt thủ công), loại khỏi vòng ôn
+
+    // Bộ từ vựng chứa thẻ này (mỗi thẻ thuộc đúng một bộ)
+    var studySet: StudySet?
 
     init(
         english: String,
@@ -29,7 +56,9 @@ final class FlashCard {
         correctCount: Int = 0,
         wrongCount: Int = 0,
         lastReviewedAt: Date? = nil,
-        isFromBuiltIn: Bool = false
+        isFromBuiltIn: Bool = false,
+        isMastered: Bool = false,
+        studySet: StudySet? = nil
     ) {
         self.english = english
         self.vietnamese = vietnamese
@@ -42,7 +71,14 @@ final class FlashCard {
         self.wrongCount = wrongCount
         self.lastReviewedAt = lastReviewedAt
         self.isFromBuiltIn = isFromBuiltIn
+        self.isMastered = isMastered
+        self.studySet = studySet
     }
+
+    // MARK: - Bậc giãn lịch ôn theo level
+    // 10m → 1h → 6h → 1d → 3d → 7d → 14d → 30d
+    static let intervals: [TimeInterval] = [600, 3600, 21600, 86400, 259200, 604800, 1209600, 2592000]
+    static let maxLevel = intervals.count - 1
 
     var accuracy: Double {
         let total = correctCount + wrongCount
@@ -54,6 +90,13 @@ final class FlashCard {
         nextReviewDate <= .now
     }
 
+    /// Trạng thái học suy ra tại thời điểm gọi.
+    var learningState: LearningState {
+        if isMastered { return .mastered }
+        if lastReviewedAt == nil { return .notStarted }
+        return isDueForReview ? .due : .waiting
+    }
+
     var levelLabel: String {
         switch level {
         case 0: return "Mới"
@@ -61,40 +104,78 @@ final class FlashCard {
         case 2: return "Nhận biết"
         case 3: return "Quen thuộc"
         case 4: return "Thành thạo"
-        case 5: return "Hoàn hảo"
-        default: return "Hoàn hảo"
+        default: return "Vững"
         }
     }
 
-    var levelColor: String {
-        switch level {
-        case 0: return "gray"
-        case 1: return "red"
-        case 2: return "orange"
-        case 3: return "yellow"
-        case 4: return "blue"
-        case 5: return "green"
-        default: return "green"
-        }
-    }
-
-    func markCorrect() {
-        correctCount += 1
+    // MARK: - Đặt lịch ôn theo độ khó
+    private func reschedule(for level: Int) {
+        self.level = level
+        let index = min(max(level, 0), FlashCard.maxLevel)
+        nextReviewDate = Date.now.addingTimeInterval(FlashCard.intervals[index])
         lastReviewedAt = .now
-        if level < 5 {
-            level += 1
-        }
-        // SRS intervals: 1h, 6h, 1d, 3d, 7d, 14d
-        let intervals: [TimeInterval] = [3600, 21600, 86400, 259200, 604800, 1209600]
-        let index = min(level, intervals.count - 1)
-        nextReviewDate = Date.now.addingTimeInterval(intervals[index])
     }
 
-    func markWrong() {
+    /// Khó → hạ level, ôn lại sớm.
+    func markHard() {
         wrongCount += 1
+        reschedule(for: max(0, level - 1))
+    }
+
+    /// Trung bình → giữ nguyên level (nhưng tối thiểu nhích khỏi 0).
+    func markMedium() {
+        correctCount += 1
+        reschedule(for: max(level, 1))
+    }
+
+    /// Dễ → tăng level, giãn lịch xa hơn.
+    func markEasy() {
+        correctCount += 1
+        reschedule(for: min(FlashCard.maxLevel, level + 1))
+    }
+
+    /// Đã thuộc → loại khỏi vòng ôn (chỉ đặt thủ công).
+    func markMastered() {
+        isMastered = true
         lastReviewedAt = .now
-        level = max(0, level - 1)
-        // Review again in 5 minutes
-        nextReviewDate = Date.now.addingTimeInterval(300)
+    }
+
+    /// Đưa từ "đã thuộc" trở lại vòng ôn nếu cần.
+    func unmarkMastered() {
+        isMastered = false
+    }
+
+    func mark(_ difficulty: ReviewDifficulty) {
+        switch difficulty {
+        case .hard: markHard()
+        case .medium: markMedium()
+        case .easy: markEasy()
+        }
+    }
+
+    /// Level mà thẻ sẽ chuyển tới nếu chọn độ khó này (chưa áp dụng).
+    func previewLevel(for difficulty: ReviewDifficulty) -> Int {
+        switch difficulty {
+        case .hard: return max(0, level - 1)
+        case .medium: return max(level, 1)
+        case .easy: return min(FlashCard.maxLevel, level + 1)
+        }
+    }
+
+    /// Nhãn khoảng thời gian ôn lại nếu chọn độ khó này (vd "10 phút", "1 ngày").
+    func intervalText(for difficulty: ReviewDifficulty) -> String {
+        FlashCard.intervalLabel(forLevel: previewLevel(for: difficulty))
+    }
+
+    static func intervalLabel(forLevel level: Int) -> String {
+        let secs = intervals[min(max(level, 0), maxLevel)]
+        switch secs {
+        case ..<3600:
+            return "\(Int(secs / 60)) phút"
+        case ..<86400:
+            return "\(Int(secs / 3600)) giờ"
+        default:
+            return "\(Int(secs / 86400)) ngày"
+        }
     }
 }

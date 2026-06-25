@@ -18,7 +18,7 @@ struct DocumentExtractorTests {
         let pdfURL = TestPDFFactory.createSimplePDF(with: text)
         defer { try? FileManager.default.removeItem(at: pdfURL) }
 
-        let result = try DocumentExtractor.extractText(from: pdfURL)
+        let result = try await DocumentExtractor.extractText(from: pdfURL)
 
         #expect(!result.isEmpty)
         #expect(result.contains("negotiate"))
@@ -30,7 +30,7 @@ struct DocumentExtractorTests {
         let pdfURL = TestPDFFactory.createSimplePDF(with: "")
         defer { try? FileManager.default.removeItem(at: pdfURL) }
 
-        let result = try DocumentExtractor.extractText(from: pdfURL)
+        let result = try await DocumentExtractor.extractText(from: pdfURL)
         // Empty or whitespace-only is acceptable
         #expect(result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
@@ -38,8 +38,8 @@ struct DocumentExtractorTests {
     @Test func extractText_withInvalidURL_throwsError() async throws {
         let fakeURL = URL(fileURLWithPath: "/nonexistent/file.pdf")
 
-        #expect(throws: DocumentExtractorError.self) {
-            try DocumentExtractor.extractText(from: fakeURL)
+        await #expect(throws: DocumentExtractorError.self) {
+            try await DocumentExtractor.extractText(from: fakeURL)
         }
     }
 
@@ -78,7 +78,7 @@ struct DocumentExtractorTests {
         try text.write(to: tempURL, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: tempURL) }
 
-        let result = try DocumentExtractor.extractText(from: tempURL)
+        let result = try await DocumentExtractor.extractText(from: tempURL)
         #expect(result == text)
     }
 }
@@ -223,7 +223,7 @@ struct DocumentToVocabularyIntegrationTests {
         defer { try? FileManager.default.removeItem(at: pdfURL) }
 
         // Step 1: Extract text from PDF
-        let extractedText = try DocumentExtractor.extractText(from: pdfURL)
+        let extractedText = try await DocumentExtractor.extractText(from: pdfURL)
         #expect(!extractedText.isEmpty)
 
         // Step 2: Match TOEIC words

@@ -18,7 +18,7 @@ struct RealPDFTests {
         }
 
         // Step 1: Extract text
-        let extractedText = try DocumentExtractor.extractText(from: pdfURL)
+        let extractedText = try await DocumentExtractor.extractText(from: pdfURL)
         print("📄 Extracted \(extractedText.count) characters from real TOEIC PDF")
         #expect(extractedText.count > 100, "Real PDF should have substantial text")
 
@@ -57,7 +57,7 @@ struct RealPDFTests {
             return
         }
 
-        let text = try DocumentExtractor.extractText(from: pdfURL)
+        let text = try await DocumentExtractor.extractText(from: pdfURL)
 
         // A real TOEIC sample should have content from multiple pages
         // It should contain diverse vocabulary from different sections

@@ -47,7 +47,7 @@ enum DocumentExtractor {
 
     // MARK: - Text Extraction
 
-    static func extractText(from url: URL) throws -> String {
+    static func extractText(from url: URL) async throws -> String {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw DocumentExtractorError.fileNotFound
         }
@@ -57,7 +57,7 @@ enum DocumentExtractor {
         case .pdf:
             return try extractFromPDF(url: url)
         case .docx:
-            return try extractFromDocx(url: url)
+            return try await extractFromDocx(url: url)
         case .txt:
             return try extractFromTxt(url: url)
         case .unsupported:
@@ -85,9 +85,77 @@ enum DocumentExtractor {
         return fullText
     }
 
+    // MARK: - PDF Line Extraction (by bounding box)
+
+    /// Extracts lines from a PDF by grouping words with similar Y positions.
+    /// Returns array of lines, each line is an array of words in left-to-right order.
+    static func extractLines(from url: URL) throws -> [[String]] {
+        guard let document = PDFDocument(url: url) else {
+            throw DocumentExtractorError.cannotReadPDF
+        }
+
+        var allLines: [[String]] = []
+
+        for pageIndex in 0..<document.pageCount {
+            guard let page = document.page(at: pageIndex),
+                  let fullText = page.string, !fullText.isEmpty else { continue }
+
+            // Use PDFSelection to get word-level bounding boxes
+            let pageBounds = page.bounds(for: .mediaBox)
+            var wordRects: [(word: String, rect: CGRect)] = []
+
+            // Enumerate words via character-level selection
+            let words = fullText.components(separatedBy: .whitespacesAndNewlines)
+                .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+                .filter { !$0.isEmpty }
+
+            // Get selections for each word to find bounding boxes
+            var searchStart = fullText.startIndex
+            for word in words {
+                guard !word.isEmpty,
+                      let range = fullText.range(of: word, range: searchStart..<fullText.endIndex) else { continue }
+
+                let selection = page.selection(for: NSRange(range, in: fullText))
+                let rect = selection?.bounds(for: page) ?? .zero
+                if rect != .zero {
+                    wordRects.append((word: word, rect: rect))
+                }
+                searchStart = range.upperBound
+            }
+
+            // Group words by Y coordinate (same line = similar Y, within threshold)
+            let lineThreshold: CGFloat = 5.0
+            var lineGroups: [(y: CGFloat, words: [(word: String, rect: CGRect)])] = []
+
+            for item in wordRects {
+                // PDFKit uses bottom-left origin, so Y increases upward
+                let itemY = item.rect.midY
+
+                if let idx = lineGroups.firstIndex(where: { abs($0.y - itemY) <= lineThreshold }) {
+                    lineGroups[idx].words.append(item)
+                } else {
+                    lineGroups.append((y: itemY, words: [item]))
+                }
+            }
+
+            // Sort lines top-to-bottom (higher Y = higher on page in PDFKit coords)
+            let sortedLines = lineGroups
+                .sorted { $0.y > $1.y }
+                .map { group in
+                    group.words
+                        .sorted { $0.rect.minX < $1.rect.minX }
+                        .map { $0.word }
+                }
+
+            allLines.append(contentsOf: sortedLines)
+        }
+
+        return allLines
+    }
+
     // MARK: - DOCX Extraction (ZIP + XML parsing)
 
-    private static func extractFromDocx(url: URL) throws -> String {
+    private static func extractFromDocx(url: URL) async throws -> String {
         // A .docx file is a ZIP archive containing word/document.xml
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("docx_\(UUID().uuidString)")
@@ -96,8 +164,10 @@ enum DocumentExtractor {
             try? FileManager.default.removeItem(at: tempDir)
         }
 
-        // Unzip using Process (macOS) or built-in (iOS limited)
-        try unzipFile(at: url, to: tempDir)
+        // Unzip on background thread to avoid blocking main/AppKit
+        try await Task.detached {
+            try unzipFile(at: url, to: tempDir)
+        }.value
 
         let documentXMLPath = tempDir.appendingPathComponent("word/document.xml")
 

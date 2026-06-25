@@ -2,21 +2,18 @@ import SwiftUI
 
 struct FlashCardView: View {
     let card: FlashCard
-    let onCorrect: () -> Void
-    let onWrong: () -> Void
+    let onDifficulty: (ReviewDifficulty) -> Void
+    let onMastered: () -> Void
 
     @State private var isFlipped = false
     @State private var dragOffset: CGSize = .zero
-    @State private var cardRotation: Double = 0
 
     var body: some View {
         ZStack {
-            // Back side (Vietnamese)
             cardBack
                 .rotation3DEffect(.degrees(isFlipped ? 0 : -180), axis: (x: 0, y: 1, z: 0))
                 .opacity(isFlipped ? 1 : 0)
 
-            // Front side (English)
             cardFront
                 .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
                 .opacity(isFlipped ? 0 : 1)
@@ -56,44 +53,33 @@ struct FlashCardView: View {
 
             Spacer()
 
-            levelBadge
-
-            Text("Chạm để lật • Vuốt trái/phải để trả lời")
+            Text("Chạm để lật • Vuốt phải = Dễ • Vuốt trái = Khó")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
                 .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.background)
-                .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
-        )
+        .background(cardBackground)
         .overlay(
             RoundedRectangle(cornerRadius: 20)
                 .stroke(swipeColor, lineWidth: abs(dragOffset.width) > 20 ? 3 : 0)
         )
         .overlay(alignment: .topLeading) {
             if dragOffset.width < -50 {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 50))
-                    .foregroundStyle(.red)
-                    .padding(20)
+                swipeBadge("Khó", color: .red)
             }
         }
         .overlay(alignment: .topTrailing) {
             if dragOffset.width > 50 {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 50))
-                    .foregroundStyle(.green)
-                    .padding(20)
+                swipeBadge("Dễ", color: .green)
             }
         }
     }
 
     // MARK: - Back (Vietnamese)
     private var cardBack: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             Spacer()
 
             Text(card.vietnamese)
@@ -101,12 +87,21 @@ struct FlashCardView: View {
                 .foregroundStyle(.blue)
                 .multilineTextAlignment(.center)
 
-            Divider()
-                .padding(.horizontal, 40)
+            Divider().padding(.horizontal, 40)
 
-            Text(card.english)
-                .font(.title3)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text(card.english)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                Button {
+                    SpeechService.shared.speak(card.english)
+                } label: {
+                    Image(systemName: "speaker.wave.2.circle.fill")
+                        .font(.title3)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.blue)
+            }
 
             if !card.phonetic.isEmpty {
                 Text(card.phonetic)
@@ -125,86 +120,66 @@ struct FlashCardView: View {
 
             Spacer()
 
-            HStack(spacing: 40) {
-                Button {
-                    onWrong()
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 40))
-                        Text("Chưa nhớ")
-                            .font(.caption)
-                    }
-                    .foregroundStyle(.red)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    SpeechService.shared.speak(card.english)
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "speaker.wave.2.circle.fill")
-                            .font(.system(size: 40))
-                        Text("Nghe")
-                            .font(.caption)
-                    }
-                    .foregroundStyle(.blue)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    onCorrect()
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 40))
-                        Text("Đã nhớ")
-                            .font(.caption)
-                    }
-                    .foregroundStyle(.green)
-                }
-                .buttonStyle(.plain)
+            // 3 nút độ khó
+            HStack(spacing: 10) {
+                difficultyButton("Khó", .hard, color: .red)
+                difficultyButton("Trung bình", .medium, color: .orange)
+                difficultyButton("Dễ", .easy, color: .green)
             }
-            .padding(.bottom, 20)
+            .padding(.horizontal, 12)
+
+            // Nút đã thuộc
+            Button {
+                onMastered()
+            } label: {
+                Label("Đã thuộc", systemImage: "checkmark.seal.fill")
+                    .font(.subheadline.bold())
+            }
+            .buttonStyle(.bordered)
+            .tint(.green)
+            .padding(.bottom, 18)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.background)
-                .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
-        )
+        .background(cardBackground)
     }
 
-    // MARK: - Level Badge
-    private var levelBadge: some View {
-        HStack(spacing: 6) {
-            Text(card.levelLabel)
-                .font(.caption.bold())
-            Text("•")
-            Text("Lv.\(card.level)")
-                .font(.caption)
-            if card.correctCount + card.wrongCount > 0 {
-                Text("•")
-                Text("\(Int(card.accuracy * 100))%")
-                    .font(.caption)
+    private func difficultyButton(_ title: String, _ difficulty: ReviewDifficulty, color: Color) -> some View {
+        Button {
+            onDifficulty(difficulty)
+        } label: {
+            VStack(spacing: 3) {
+                Text(title)
+                    .font(.caption.bold())
+                Text(card.intervalText(for: difficulty))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(color.opacity(0.5), lineWidth: 1)
+            )
+            .foregroundStyle(color)
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(levelBadgeColor, in: Capsule())
+        .buttonStyle(.plain)
     }
 
-    private var levelBadgeColor: Color {
-        switch card.level {
-        case 0: return .gray
-        case 1: return .red
-        case 2: return .orange
-        case 3: return .yellow
-        case 4: return .blue
-        case 5: return .green
-        default: return .green
-        }
+    private var cardBackground: some View {
+        RoundedRectangle(cornerRadius: 20)
+            .fill(.background)
+            .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
+    }
+
+    private func swipeBadge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.headline.bold())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(color, in: Capsule())
+            .padding(20)
     }
 
     // MARK: - Swipe
@@ -221,18 +196,14 @@ struct FlashCardView: View {
             }
             .onEnded { value in
                 if value.translation.width > 100 {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        dragOffset.width = 500
-                    }
+                    withAnimation(.easeOut(duration: 0.3)) { dragOffset.width = 500 }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        onCorrect()
+                        onDifficulty(.easy)
                     }
                 } else if value.translation.width < -100 {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        dragOffset.width = -500
-                    }
+                    withAnimation(.easeOut(duration: 0.3)) { dragOffset.width = -500 }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        onWrong()
+                        onDifficulty(.hard)
                     }
                 } else {
                     dragOffset = .zero

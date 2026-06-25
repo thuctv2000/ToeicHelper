@@ -1,6 +1,12 @@
 import Foundation
 import NaturalLanguage
 
+struct VocabularyPair {
+    let english: String
+    let vietnamese: String
+    let phonetic: String
+}
+
 enum VocabularyDetector {
 
     // MARK: - Common English stop words to filter out
@@ -104,6 +110,96 @@ enum VocabularyDetector {
         }
 
         return matches.sorted { $0.english < $1.english }
+    }
+
+    // MARK: - Extract vocabulary pairs from PDF lines
+
+    private static let posTags: Set<String> = [
+        "n", "v", "adj", "adv", "prep", "conj", "pron", "det", "num", "interj"
+    ]
+
+    /// Returns true if the token is an English word (all ASCII letters, length >= 2).
+    /// Also accepts compound forms like "according" or "network" with parenthetical tags stripped.
+    private static func isEnglishWord(_ token: String) -> Bool {
+        let cleaned = token
+            .replacingOccurrences(of: #"\([^)]*\)"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        guard cleaned.count >= 2 else { return false }
+        return cleaned.unicodeScalars.allSatisfy { $0.value < 128 } && cleaned.first?.isLetter == true
+    }
+
+    /// Returns true if the token looks like a phonetic string (IPA markers).
+    private static func isPhonetic(_ token: String) -> Bool {
+        token.hasPrefix("/") || token.hasPrefix("'") || token.hasPrefix("ˈ") ||
+        token.hasPrefix("ˌ") || token.contains("ː") || token.contains("ə")
+    }
+
+    /// Returns true if the token contains at least one Vietnamese (non-ASCII) character.
+    private static func hasVietnamese(_ token: String) -> Bool {
+        token.unicodeScalars.contains { $0.value > 127 }
+    }
+
+    /// From lines extracted via PDFKit bounding boxes, detect rows that contain
+    /// an English word and a Vietnamese meaning on the same line.
+    /// Handles layouts with or without STT column, with or without phonetic/POS columns.
+    static func extractVocabularyPairs(from lines: [[String]]) -> [VocabularyPair] {
+        var results: [VocabularyPair] = []
+        var seen = Set<String>()
+
+        for tokens in lines {
+            guard tokens.count >= 2 else { continue }
+
+            var idx = 0
+
+            // Skip leading number (optional STT column)
+            if let first = tokens.first, Int(first) != nil {
+                idx += 1
+            }
+
+            // Find first English word token
+            guard idx < tokens.count, isEnglishWord(tokens[idx]) else { continue }
+
+            let englishRaw = tokens[idx]
+                .replacingOccurrences(of: #"\([^)]*\)"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            let english = englishRaw.lowercased()
+
+            guard !seen.contains(english) else { continue }
+            idx += 1
+
+            // Skip optional POS tag(s)
+            while idx < tokens.count && posTags.contains(tokens[idx].lowercased()) {
+                idx += 1
+            }
+
+            // Collect phonetic (may span multiple tokens until closing /)
+            var phonetic = ""
+            if idx < tokens.count && isPhonetic(tokens[idx]) {
+                phonetic = tokens[idx]
+                idx += 1
+                while idx < tokens.count && !phonetic.hasSuffix("/") && !hasVietnamese(tokens[idx]) {
+                    phonetic += tokens[idx]
+                    idx += 1
+                }
+            }
+
+            // Remaining tokens = Vietnamese meaning
+            guard idx < tokens.count else { continue }
+            let vietnameseParts = tokens[idx...]
+            let vietnamese = vietnameseParts.joined(separator: " ")
+
+            // Must contain Vietnamese characters to be a real meaning
+            guard hasVietnamese(vietnamese) else { continue }
+
+            seen.insert(english)
+            results.append(VocabularyPair(
+                english: englishRaw,
+                vietnamese: vietnamese,
+                phonetic: phonetic
+            ))
+        }
+
+        return results
     }
 
     // MARK: - Match with existing FlashCards filter

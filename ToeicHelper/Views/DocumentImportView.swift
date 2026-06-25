@@ -11,10 +11,21 @@ struct DocumentImportView: View {
     @State private var isProcessing = false
     @State private var extractedText = ""
     @State private var detectedWords: [ToeicWord] = []
+    @State private var pdfPairs: [VocabularyPair] = []
+    @State private var selectedPdfWords: Set<String> = []
     @State private var selectedWords: Set<String> = []
+    @State private var isPDFMode = false
     @State private var errorMessage: String?
     @State private var fileName: String?
     @State private var step: ImportStep = .selectFile
+
+    private static let allowedTypes: [UTType] = {
+        var types: [UTType] = [.pdf, .plainText]
+        if let docx = UTType("org.openxmlformats.wordprocessingml.document") {
+            types.append(docx)
+        }
+        return types
+    }()
 
     enum ImportStep {
         case selectFile
@@ -29,6 +40,10 @@ struct DocumentImportView: View {
 
     private var newWordsOnly: [ToeicWord] {
         detectedWords.filter { !existingWordSet.contains($0.english.lowercased()) }
+    }
+
+    private var newPdfPairs: [VocabularyPair] {
+        pdfPairs.filter { !existingWordSet.contains($0.english.lowercased()) }
     }
 
     var body: some View {
@@ -59,7 +74,7 @@ struct DocumentImportView: View {
         }
         .fileImporter(
             isPresented: $showFilePicker,
-            allowedContentTypes: [.pdf, .plainText, UTType("org.openxmlformats.wordprocessingml.document") ?? .data],
+            allowedContentTypes: Self.allowedTypes,
             allowsMultipleSelection: false
         ) { result in
             handleFileSelection(result)
@@ -155,8 +170,117 @@ struct DocumentImportView: View {
     // MARK: - Step 3: Review Words
 
     private var reviewWordsView: some View {
+        if isPDFMode {
+            return AnyView(pdfReviewView)
+        } else {
+            return AnyView(toeicReviewView)
+        }
+    }
+
+    // PDF mode: hiển thị các cặp từ Anh - Việt lấy trực tiếp từ PDF
+    private var pdfReviewView: some View {
         VStack(spacing: 0) {
-            // Stats bar
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("\(newPdfPairs.count) từ phát hiện từ PDF")
+                        .font(.headline)
+                    Text("\(pdfPairs.count - newPdfPairs.count) từ đã có trong flashcard")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(selectedPdfWords.isEmpty ? "Chọn tất cả" : "Bỏ chọn") {
+                    if selectedPdfWords.isEmpty {
+                        selectedPdfWords = Set(newPdfPairs.map { $0.english })
+                    } else {
+                        selectedPdfWords.removeAll()
+                    }
+                }
+                .font(.caption)
+            }
+            .padding()
+
+            Divider()
+
+            if newPdfPairs.isEmpty {
+                ContentUnavailableView {
+                    Label("Không tìm thấy từ vựng", systemImage: "doc.text.magnifyingglass")
+                } description: {
+                    Text("Không nhận dạng được cặp từ Anh-Việt trong PDF. Có thể bố cục không được hỗ trợ.")
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach(newPdfPairs, id: \.english) { pair in
+                        pdfWordRow(pair)
+                    }
+                }
+                #if os(macOS)
+                .listStyle(.inset(alternatesRowBackgrounds: true))
+                #endif
+            }
+
+            Divider()
+
+            HStack {
+                Text("\(selectedPdfWords.count) từ đã chọn")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Nhập \(selectedPdfWords.count) từ vào Flashcard") {
+                    importPdfWords()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selectedPdfWords.isEmpty)
+            }
+            .padding()
+        }
+    }
+
+    private func pdfWordRow(_ pair: VocabularyPair) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: selectedPdfWords.contains(pair.english) ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selectedPdfWords.contains(pair.english) ? .blue : .secondary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(pair.english)
+                        .font(.body.bold())
+                    if !pair.phonetic.isEmpty {
+                        Text(pair.phonetic)
+                            .font(.caption)
+                            .foregroundStyle(.purple)
+                    }
+                }
+                Text(pair.vietnamese)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button {
+                SpeechService.shared.speak(pair.english)
+            } label: {
+                Image(systemName: "speaker.wave.2")
+                    .font(.caption)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.blue)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if selectedPdfWords.contains(pair.english) {
+                selectedPdfWords.remove(pair.english)
+            } else {
+                selectedPdfWords.insert(pair.english)
+            }
+        }
+    }
+
+    // TOEIC mode: match với danh sách TOEIC có sẵn (dành cho TXT/DOCX)
+    private var toeicReviewView: some View {
+        VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading) {
                     Text("\(detectedWords.count) từ TOEIC phát hiện")
@@ -194,7 +318,7 @@ struct DocumentImportView: View {
                     ForEach(groupedByCategory, id: \.0) { category, words in
                         Section(category) {
                             ForEach(words, id: \.english) { word in
-                                wordRow(word)
+                                toeicWordRow(word)
                             }
                         }
                     }
@@ -206,7 +330,6 @@ struct DocumentImportView: View {
 
             Divider()
 
-            // Import button
             HStack {
                 Text("\(selectedWords.count) từ đã chọn")
                     .font(.caption)
@@ -227,7 +350,7 @@ struct DocumentImportView: View {
         return grouped.sorted { $0.key < $1.key }
     }
 
-    private func wordRow(_ word: ToeicWord) -> some View {
+    private func toeicWordRow(_ word: ToeicWord) -> some View {
         HStack(spacing: 12) {
             Image(systemName: selectedWords.contains(word.english) ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(selectedWords.contains(word.english) ? .blue : .secondary)
@@ -290,7 +413,7 @@ struct DocumentImportView: View {
             Text("Nhập thành công!")
                 .font(.title2.bold())
 
-            Text("Đã thêm \(selectedWords.count) từ vựng TOEIC vào bộ flashcard.")
+            Text("Đã thêm \(isPDFMode ? selectedPdfWords.count : selectedWords.count) từ vựng vào bộ flashcard.")
                 .foregroundStyle(.secondary)
 
             Button("Xong") {
@@ -319,8 +442,8 @@ struct DocumentImportView: View {
         step = .processing
         errorMessage = nil
 
-        // Need to start accessing security-scoped resource
         let accessing = url.startAccessingSecurityScopedResource()
+        let fileExtension = url.pathExtension.lowercased()
 
         Task {
             defer {
@@ -330,27 +453,41 @@ struct DocumentImportView: View {
             }
 
             do {
-                // Step 1: Extract text
-                let text = try DocumentExtractor.extractText(from: url)
+                if fileExtension == "pdf" {
+                    // PDF: extract lines by bounding box → parse vocab pairs
+                    let lines = try DocumentExtractor.extractLines(from: url)
+                    let pairs = VocabularyDetector.extractVocabularyPairs(from: lines)
 
-                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     await MainActor.run {
-                        errorMessage = "Không trích xuất được văn bản từ tài liệu. Có thể file là PDF dạng ảnh (scan)."
-                        step = .selectFile
+                        isPDFMode = true
+                        pdfPairs = pairs
+                        selectedPdfWords = Set(pairs
+                            .filter { !existingWordSet.contains($0.english.lowercased()) }
+                            .map { $0.english })
+                        step = .reviewWords
                     }
-                    return
-                }
+                } else {
+                    // TXT/DOCX: extract full text → match against TOEIC list
+                    let text = try await DocumentExtractor.extractText(from: url)
 
-                // Step 2: Detect TOEIC words
-                let matches = VocabularyDetector.matchToeicWords(from: text)
+                    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        await MainActor.run {
+                            errorMessage = "Không trích xuất được văn bản từ tài liệu."
+                            step = .selectFile
+                        }
+                        return
+                    }
 
-                await MainActor.run {
-                    extractedText = text
-                    detectedWords = matches
-                    // Auto-select all new words
-                    let newWords = matches.filter { !existingWordSet.contains($0.english.lowercased()) }
-                    selectedWords = Set(newWords.map { $0.english })
-                    step = .reviewWords
+                    let matches = VocabularyDetector.matchToeicWords(from: text)
+
+                    await MainActor.run {
+                        isPDFMode = false
+                        extractedText = text
+                        detectedWords = matches
+                        let newWords = matches.filter { !existingWordSet.contains($0.english.lowercased()) }
+                        selectedWords = Set(newWords.map { $0.english })
+                        step = .reviewWords
+                    }
                 }
             } catch {
                 await MainActor.run {
@@ -371,6 +508,22 @@ struct DocumentImportView: View {
                 phonetic: word.phonetic,
                 category: word.category,
                 example: word.example,
+                isFromBuiltIn: false
+            )
+            modelContext.insert(card)
+        }
+
+        step = .done
+    }
+
+    private func importPdfWords() {
+        let wordsToImport = newPdfPairs.filter { selectedPdfWords.contains($0.english) }
+
+        for pair in wordsToImport {
+            let card = FlashCard(
+                english: pair.english,
+                vietnamese: pair.vietnamese,
+                phonetic: pair.phonetic,
                 isFromBuiltIn: false
             )
             modelContext.insert(card)
