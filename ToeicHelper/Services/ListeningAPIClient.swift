@@ -74,7 +74,9 @@ final class ListeningAPIClient {
     private struct PutProgressPayload: Encodable {
         var completedSentences: Int
         var totalSentences: Int
-        var score: Double
+        // Backend/DB lưu score dạng INTEGER (phần trăm làm tròn) — phải gửi Int, nếu gửi
+        // số thực (85.5) server decode `*int` thất bại và trả 400, tiến độ không đồng bộ.
+        var score: Int
 
         enum CodingKeys: String, CodingKey {
             case completedSentences = "completed_sentences"
@@ -112,7 +114,7 @@ final class ListeningAPIClient {
     }
 
     func putProgress(lessonID: String, completedSentences: Int, totalSentences: Int, score: Double) async throws {
-        let body = PutProgressPayload(completedSentences: completedSentences, totalSentences: totalSentences, score: score)
+        let body = PutProgressPayload(completedSentences: completedSentences, totalSentences: totalSentences, score: Int(score.rounded()))
         let encoded = lessonID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? lessonID
         try await putNoContent(path: "/api/v1/me/progress/\(encoded)", body: body)
     }
