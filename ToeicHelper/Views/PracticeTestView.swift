@@ -3,7 +3,7 @@ import SwiftUI
 /// Một câu hỏi trong bài kiểm tra ngẫu nhiên: câu nghe kèm audio, đáp án chuẩn, và bài làm của người dùng.
 struct PracticeQuestion: Identifiable {
     let id = UUID()
-    var lessonID: Int
+    var lessonID: String
     var lessonTitle: String
     var sentence: ListeningSentence
     var userAnswer: String = ""

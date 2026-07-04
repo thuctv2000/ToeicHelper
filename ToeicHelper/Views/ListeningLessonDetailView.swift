@@ -12,7 +12,7 @@ enum ListeningDetailMode: String, CaseIterable {
 /// Chi tiết một bài nghe: chế độ Nghe (phát toàn bài / từng câu, có transcript) và
 /// chế độ Chép chính tả (nghe từng câu, gõ lại, chấm theo từ).
 struct ListeningLessonDetailView: View {
-    let lessonID: Int
+    let lessonID: String
 
     @State private var detail: ListeningLessonDetail?
     @State private var isLoading = false

@@ -2,7 +2,7 @@ import Foundation
 
 /// Một bài nghe trong danh sách (chưa có transcript/câu — xem `ListeningLessonDetail`).
 struct ListeningLesson: Codable, Identifiable, Hashable {
-    var id: Int
+    var id: String
     var title: String
     var contentType: ListeningContentType
     var topic: String

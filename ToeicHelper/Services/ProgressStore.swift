@@ -3,7 +3,7 @@ import Combine
 
 /// Tiến độ đã lưu cho một bài nghe: số câu đã hoàn thành, tổng số câu, điểm tốt nhất đạt được.
 struct LessonProgress: Codable, Equatable, Hashable {
-    var lessonID: Int
+    var lessonID: String
     var completedSentences: Int
     var totalSentences: Int
     var bestScore: Double
@@ -25,7 +25,7 @@ struct DailyActivity: Codable, Equatable {
 
 /// Payload dữ liệu lưu trên đĩa (JSON) cho ProgressStore.
 private struct ProgressPersistedData: Codable {
-    var lessonProgress: [Int: LessonProgress] = [:]
+    var lessonProgress: [String: LessonProgress] = [:]
     var dailyActivity: [String: DailyActivity] = [:]
 }
 
@@ -60,7 +60,7 @@ struct ListeningStats: Codable {
 final class ProgressStore: ObservableObject {
     static let shared = ProgressStore()
 
-    @Published private(set) var lessonProgress: [Int: LessonProgress] = [:]
+    @Published private(set) var lessonProgress: [String: LessonProgress] = [:]
     @Published private(set) var dailyActivity: [String: DailyActivity] = [:]
 
     private let fileManager = FileManager.default
@@ -77,11 +77,11 @@ final class ProgressStore: ObservableObject {
 
     // MARK: - API công khai
 
-    func progress(for lessonID: Int) -> LessonProgress? {
+    func progress(for lessonID: String) -> LessonProgress? {
         lessonProgress[lessonID]
     }
 
-    func recordSentenceCompleted(lessonID: Int, totalSentences: Int, lessonTitle: String? = nil, topic: String? = nil) {
+    func recordSentenceCompleted(lessonID: String, totalSentences: Int, lessonTitle: String? = nil, topic: String? = nil) {
         var record = lessonProgress[lessonID] ?? LessonProgress(
             lessonID: lessonID, completedSentences: 0, totalSentences: totalSentences, bestScore: 0, updatedAt: .now
         )
@@ -94,7 +94,7 @@ final class ProgressStore: ObservableObject {
         persist()
     }
 
-    func recordLessonFinished(lessonID: Int, totalSentences: Int, score: Double, lessonTitle: String? = nil, topic: String? = nil) {
+    func recordLessonFinished(lessonID: String, totalSentences: Int, score: Double, lessonTitle: String? = nil, topic: String? = nil) {
         var record = lessonProgress[lessonID] ?? LessonProgress(
             lessonID: lessonID, completedSentences: totalSentences, totalSentences: totalSentences, bestScore: 0, updatedAt: .now
         )

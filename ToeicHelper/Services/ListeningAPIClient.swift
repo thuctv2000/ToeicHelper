@@ -5,7 +5,7 @@ import FirebaseAuth
 
 /// Bản ghi tiến độ một bài học lấy từ GET /me/progress, dùng để merge vào ProgressStore.
 struct RemoteLessonProgressPublic {
-    var lessonID: Int
+    var lessonID: String
     var completedSentences: Int
     var totalSentences: Int
     var score: Double
@@ -64,8 +64,9 @@ final class ListeningAPIClient {
         return try await get(ListeningLessonPage.self, path: "/api/v1/lessons", query: query)
     }
 
-    func fetchLessonDetail(id: Int) async throws -> ListeningLessonDetail {
-        try await get(ListeningLessonDetail.self, path: "/api/v1/lessons/\(id)")
+    func fetchLessonDetail(id: String) async throws -> ListeningLessonDetail {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        return try await get(ListeningLessonDetail.self, path: "/api/v1/lessons/\(encoded)")
     }
 
     // MARK: - Progress / activity / stats (ghi "fire and forget" — caller nuốt lỗi)
@@ -95,7 +96,7 @@ final class ListeningAPIClient {
     }
 
     private struct RemoteLessonProgress: Decodable {
-        var lessonID: Int
+        var lessonID: String
         var completedSentences: Int
         var totalSentences: Int
         var score: Double
@@ -110,9 +111,10 @@ final class ListeningAPIClient {
         }
     }
 
-    func putProgress(lessonID: Int, completedSentences: Int, totalSentences: Int, score: Double) async throws {
+    func putProgress(lessonID: String, completedSentences: Int, totalSentences: Int, score: Double) async throws {
         let body = PutProgressPayload(completedSentences: completedSentences, totalSentences: totalSentences, score: score)
-        try await putNoContent(path: "/api/v1/me/progress/\(lessonID)", body: body)
+        let encoded = lessonID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? lessonID
+        try await putNoContent(path: "/api/v1/me/progress/\(encoded)", body: body)
     }
 
     func postActivity(date: String, sentencesCompleted: Int, secondsListened: Int) async throws {

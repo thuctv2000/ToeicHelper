@@ -46,7 +46,7 @@ struct ListeningVocab: Codable, Hashable, Identifiable {
 
 /// Chi tiết đầy đủ một bài nghe: metadata + người nói + từng câu + từ vựng.
 struct ListeningLessonDetail: Codable, Hashable, Identifiable {
-    var id: Int
+    var id: String
     var title: String
     var contentType: ListeningContentType
     var topic: String
@@ -54,17 +54,18 @@ struct ListeningLessonDetail: Codable, Hashable, Identifiable {
     var level: ListeningLevel
     var fullAudioURL: String
     var fullAudioDurationMs: Int
-    var sentenceCount: Int
     var speakers: [ListeningSpeaker]
     var sentences: [ListeningSentence]
     var vocab: [ListeningVocab]
+
+    /// Chi tiết bài học không trả về `sentence_count` (chỉ danh sách bài trả) — tính lại từ `sentences`.
+    var sentenceCount: Int { sentences.count }
 
     enum CodingKeys: String, CodingKey {
         case id, title, topic, subtopic, level, speakers, sentences, vocab
         case contentType = "content_type"
         case fullAudioURL = "full_audio_url"
         case fullAudioDurationMs = "full_audio_duration_ms"
-        case sentenceCount = "sentence_count"
     }
 
     func speaker(for tag: String?) -> ListeningSpeaker? {

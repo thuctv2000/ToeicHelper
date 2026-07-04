@@ -23,7 +23,7 @@ struct ContentView: View {
     @State private var dateFilter: DateFilter = .all
     @State private var customStartDate = Calendar.current.date(byAdding: .day, value: -7, to: .now)!
     @State private var customEndDate = Date.now
-    @State private var presentedLessonID: Int?
+    @State private var presentedLessonID: String?
 
     private var filteredVocabularies: [Vocabulary] {
         var result = allVocabularies
@@ -98,9 +98,7 @@ struct ContentView: View {
         guard let route else { return }
         switch route {
         case .lesson(let idString):
-            if let id = Int(idString) {
-                presentedLessonID = id
-            }
+            presentedLessonID = idString
         default:
             break
         }
