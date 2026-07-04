@@ -6,6 +6,9 @@ struct AccountView: View {
     @ObservedObject var auth: AuthService
     @ObservedObject private var notificationService = NotificationService.shared
     @State private var showingSignIn = false
+    @State private var showingDeleteConfirm = false
+    @State private var isDeletingAccount = false
+    @State private var deleteErrorMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -44,6 +47,21 @@ struct AccountView: View {
                             Label("Đăng xuất", systemImage: "rectangle.portrait.and.arrow.right")
                         }
                     }
+
+                    Button(role: .destructive) {
+                        showingDeleteConfirm = true
+                    } label: {
+                        if isDeletingAccount {
+                            HStack {
+                                Label("Xoá tài khoản", systemImage: "trash")
+                                Spacer()
+                                ProgressView()
+                            }
+                        } else {
+                            Label("Xoá tài khoản", systemImage: "trash")
+                        }
+                    }
+                    .disabled(isDeletingAccount)
                 }
 
                 Section {
@@ -95,11 +113,61 @@ struct AccountView: View {
                     }
                 }
             }
+            .readableWidth()
             .navigationTitle("Tài khoản")
             .sheet(isPresented: $showingSignIn) {
                 SignInView(auth: auth)
             }
+            .confirmationDialog(
+                "Hành động này xoá vĩnh viễn tiến độ học và tài khoản, không hoàn tác được",
+                isPresented: $showingDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Xoá tài khoản", role: .destructive) {
+                    Task { await deleteAccount() }
+                }
+                Button("Huỷ", role: .cancel) {}
+            }
+            .alert(
+                "Không thể xoá tài khoản",
+                isPresented: Binding(
+                    get: { deleteErrorMessage != nil },
+                    set: { if !$0 { deleteErrorMessage = nil } }
+                )
+            ) {
+                Button("Đã hiểu", role: .cancel) { deleteErrorMessage = nil }
+            } message: {
+                Text(deleteErrorMessage ?? "")
+            }
         }
+    }
+
+    private func deleteAccount() async {
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+
+        do {
+            try await ListeningAPIClient.shared.deleteAccount()
+        } catch {
+            deleteErrorMessage = "Không thể xoá dữ liệu trên máy chủ: \(error.localizedDescription)"
+            return
+        }
+
+        notificationService.unregisterDevice()
+
+        do {
+            try await auth.deleteFirebaseAccount()
+        } catch AuthService.DeleteAccountError.requiresRecentLogin {
+            deleteErrorMessage = "Vui lòng đăng nhập lại rồi thử xoá tài khoản"
+            return
+        } catch {
+            deleteErrorMessage = "Không thể xoá tài khoản: \(error.localizedDescription)"
+            return
+        }
+
+        ProgressStore.shared.clearLocal()
+        ListeningCache.shared.clear()
+        ListeningAudioCache.shared.clear()
     }
 
     private var primaryLabel: String {

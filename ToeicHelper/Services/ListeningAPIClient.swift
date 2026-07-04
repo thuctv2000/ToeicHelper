@@ -133,6 +133,23 @@ final class ListeningAPIClient {
         }
     }
 
+    /// Xoá toàn bộ dữ liệu người dùng phía backend (progress, devices, notifications, activity).
+    /// Không xoá tài khoản Firebase — caller cần tự gọi `Auth.auth().currentUser?.delete()`.
+    func deleteAccount() async throws {
+        guard let url = URLComponents(url: baseURL.appendingPathComponent("/api/v1/me"), resolvingAgainstBaseURL: false)?.url else {
+            throw ListeningAPIError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        if let token = await currentIDToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ListeningAPIError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw ListeningAPIError.http(http.statusCode) }
+    }
+
     func fetchStats() async throws -> ListeningStats {
         let today = Self.localDayKey(for: Date())
         return try await get(

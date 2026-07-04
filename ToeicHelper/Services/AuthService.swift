@@ -165,6 +165,48 @@ final class AuthService: NSObject, ObservableObject {
         #endif
     }
 
+    // MARK: - Xoá tài khoản
+
+    enum DeleteAccountError: Error {
+        case requiresRecentLogin
+        case other(Error)
+    }
+
+    /// Xoá bản ghi Firebase Auth của người dùng hiện tại. Nếu Firebase yêu cầu đăng nhập lại
+    /// gần đây (`requiresRecentLogin`), trả lỗi riêng để UI hướng dẫn người dùng đăng nhập lại.
+    /// Sau khi xoá thành công, tự động quay về phiên ẩn danh mới (giống `signOut`).
+    func deleteFirebaseAccount() async throws {
+        #if canImport(FirebaseAuth)
+        guard let user = Auth.auth().currentUser else { return }
+        do {
+            try await user.delete()
+        } catch {
+            let nsError = error as NSError
+            if nsError.code == AuthErrorCode.requiresRecentLogin.rawValue {
+                throw DeleteAccountError.requiresRecentLogin
+            }
+            throw DeleteAccountError.other(error)
+        }
+        #if canImport(GoogleSignIn)
+        GIDSignIn.sharedInstance.signOut()
+        #endif
+        userID = nil
+        displayName = nil
+        email = nil
+        photoURL = nil
+        providerLabel = .anonymous
+        signInAnonymously()
+        #else
+        userID = "local-preview-user"
+        isAnonymous = true
+        displayName = nil
+        email = nil
+        photoURL = nil
+        providerLabel = .anonymous
+        state = .signedInAnonymous
+        #endif
+    }
+
     // MARK: - Sign in with Apple
 
     /// Sinh chuỗi nonce ngẫu nhiên, dùng để chống replay attack cho Sign in with Apple.

@@ -135,6 +135,13 @@ final class ProgressStore: ObservableObject {
         Task { await pushActivity(dateKey: key, activity: activity) }
     }
 
+    /// Xoá toàn bộ tiến độ/hoạt động lưu cục bộ (dùng khi xoá tài khoản). Không gọi backend.
+    func clearLocal() {
+        lessonProgress = [:]
+        dailyActivity = [:]
+        try? fileManager.removeItem(at: fileURL)
+    }
+
     /// Đồng bộ toàn bộ: đẩy tiến độ + hoạt động lên backend, rồi kéo GET /me/progress về
     /// và gộp theo `updatedAt` mới nhất thắng. Best-effort, không throw ra ngoài.
     func syncNow() async {
