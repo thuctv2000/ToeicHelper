@@ -39,8 +39,10 @@ final class FlashCard {
     var wrongCount: Int
     var lastReviewedAt: Date?
 
-    var isFromBuiltIn: Bool // true = from bundled TOEIC data
-    var isMastered: Bool    // true = đã thuộc (đặt thủ công), loại khỏi vòng ôn
+    var isFromBuiltIn: Bool = false // true = from bundled TOEIC data
+    // Default ở cấp property (không chỉ trong init) để SwiftData backfill được khi migrate
+    // store cũ chưa có cột này — nếu thiếu, lightweight migration sẽ thất bại.
+    var isMastered: Bool = false    // true = đã thuộc (đặt thủ công), loại khỏi vòng ôn
 
     // Bộ từ vựng chứa thẻ này (mỗi thẻ thuộc đúng một bộ)
     var studySet: StudySet?
@@ -76,9 +78,16 @@ final class FlashCard {
     }
 
     // MARK: - Bậc giãn lịch ôn theo level
-    // 10m → 1h → 6h → 1d → 3d → 7d → 14d → 30d
+    // 10m → 1h → 6h → 1d → 3d → 7d → 14d → 30d (mặc định; mỗi StudySet có thể tùy chỉnh riêng)
     static let intervals: [TimeInterval] = [600, 3600, 21600, 86400, 259200, 604800, 1209600, 2592000]
     static let maxLevel = intervals.count - 1
+
+    /// Bảng khoảng thời gian đang áp dụng cho thẻ này: ưu tiên preset của bộ chứa nó.
+    private var activeIntervals: [TimeInterval] {
+        let custom = studySet?.reviewIntervals ?? []
+        return custom.isEmpty ? FlashCard.intervals : custom
+    }
+    private var activeMaxLevel: Int { activeIntervals.count - 1 }
 
     var accuracy: Double {
         let total = correctCount + wrongCount
@@ -97,7 +106,9 @@ final class FlashCard {
         return isDueForReview ? .due : .waiting
     }
 
-    var levelLabel: String {
+    var levelLabel: String { FlashCard.levelLabel(forLevel: level) }
+
+    static func levelLabel(forLevel level: Int) -> String {
         switch level {
         case 0: return "Mới"
         case 1: return "Bắt đầu"
@@ -111,8 +122,8 @@ final class FlashCard {
     // MARK: - Đặt lịch ôn theo độ khó
     private func reschedule(for level: Int) {
         self.level = level
-        let index = min(max(level, 0), FlashCard.maxLevel)
-        nextReviewDate = Date.now.addingTimeInterval(FlashCard.intervals[index])
+        let index = min(max(level, 0), activeMaxLevel)
+        nextReviewDate = Date.now.addingTimeInterval(activeIntervals[index])
         lastReviewedAt = .now
     }
 
@@ -131,7 +142,7 @@ final class FlashCard {
     /// Dễ → tăng level, giãn lịch xa hơn.
     func markEasy() {
         correctCount += 1
-        reschedule(for: min(FlashCard.maxLevel, level + 1))
+        reschedule(for: min(activeMaxLevel, level + 1))
     }
 
     /// Đã thuộc → loại khỏi vòng ôn (chỉ đặt thủ công).
@@ -158,17 +169,18 @@ final class FlashCard {
         switch difficulty {
         case .hard: return max(0, level - 1)
         case .medium: return max(level, 1)
-        case .easy: return min(FlashCard.maxLevel, level + 1)
+        case .easy: return min(activeMaxLevel, level + 1)
         }
     }
 
     /// Nhãn khoảng thời gian ôn lại nếu chọn độ khó này (vd "10 phút", "1 ngày").
     func intervalText(for difficulty: ReviewDifficulty) -> String {
-        FlashCard.intervalLabel(forLevel: previewLevel(for: difficulty))
+        FlashCard.intervalLabel(forLevel: previewLevel(for: difficulty), intervals: activeIntervals)
     }
 
-    static func intervalLabel(forLevel level: Int) -> String {
-        let secs = intervals[min(max(level, 0), maxLevel)]
+    static func intervalLabel(forLevel level: Int, intervals customIntervals: [TimeInterval]? = nil) -> String {
+        let table = customIntervals ?? intervals
+        let secs = table[min(max(level, 0), table.count - 1)]
         switch secs {
         case ..<3600:
             return "\(Int(secs / 60)) phút"

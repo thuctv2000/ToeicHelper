@@ -7,6 +7,9 @@ final class SpeechService {
     private init() {}
 
     func speak(_ text: String) {
+        #if os(iOS)
+        AudioSessionConfigurator.configureForPlaybackIfNeeded()
+        #endif
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }

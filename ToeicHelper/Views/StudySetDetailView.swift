@@ -3,9 +3,14 @@ import SwiftData
 
 struct StudySetDetailView: View {
     @Bindable var studySet: StudySet
+    @Environment(\.modelContext) private var modelContext
 
     @State private var filter: StateFilter = .all
+    @State private var hideMastered = false
     @State private var showingSession = false
+    @State private var showingIntervalSettings = false
+    @State private var isRenaming = false
+    @State private var renameText = ""
 
     enum StateFilter: String, CaseIterable {
         case all = "Tất cả"
@@ -17,13 +22,16 @@ struct StudySetDetailView: View {
 
     private var filteredCards: [FlashCard] {
         let cards = studySet.cards.sorted { $0.english < $1.english }
+        let stateFiltered: [FlashCard]
         switch filter {
-        case .all: return cards
-        case .notStarted: return cards.filter { $0.learningState == .notStarted }
-        case .due: return cards.filter { $0.learningState == .due }
-        case .waiting: return cards.filter { $0.learningState == .waiting }
-        case .mastered: return cards.filter { $0.learningState == .mastered }
+        case .all: stateFiltered = cards
+        case .notStarted: stateFiltered = cards.filter { $0.learningState == .notStarted }
+        case .due: stateFiltered = cards.filter { $0.learningState == .due }
+        case .waiting: stateFiltered = cards.filter { $0.learningState == .waiting }
+        case .mastered: stateFiltered = cards.filter { $0.learningState == .mastered }
         }
+        guard hideMastered else { return stateFiltered }
+        return stateFiltered.filter { $0.learningState != .mastered }
     }
 
     var body: some View {
@@ -46,19 +54,31 @@ struct StudySetDetailView: View {
                 ForEach(StateFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            .padding()
+            .padding(.horizontal)
+            .padding(.vertical)
 
-            if filteredCards.isEmpty {
-                ContentUnavailableView("Không có từ", systemImage: "tray")
-                    .frame(maxHeight: .infinity)
-            } else {
-                List(filteredCards) { card in
-                    cardRow(card)
+            List {
+                Section {
+                    Toggle("Ẩn từ đã thuộc", isOn: $hideMastered)
                 }
-                #if os(macOS)
-                .listStyle(.inset(alternatesRowBackgrounds: true))
-                #endif
+
+                if filteredCards.isEmpty {
+                    Section {
+                        Text("Không có từ")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    Section {
+                        ForEach(filteredCards) { card in
+                            cardRow(card)
+                        }
+                    }
+                }
             }
+            #if os(macOS)
+            .listStyle(.inset(alternatesRowBackgrounds: true))
+            #endif
         }
         .navigationTitle(studySet.name)
         #if os(iOS)
@@ -66,6 +86,36 @@ struct StudySetDetailView: View {
         #endif
         .navigationDestination(isPresented: $showingSession) {
             StudySessionView(studySet: studySet)
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showingIntervalSettings = true
+                } label: {
+                    Label("Cài đặt ôn tập", systemImage: "slider.horizontal.3")
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    renameText = studySet.name
+                    isRenaming = true
+                } label: {
+                    Label("Đổi tên", systemImage: "pencil")
+                }
+            }
+        }
+        .sheet(isPresented: $showingIntervalSettings) {
+            NavigationStack { StudySetIntervalSettingsView(studySet: studySet) }
+        }
+        .alert("Đổi tên bộ", isPresented: $isRenaming) {
+            TextField("Tên bộ", text: $renameText)
+            Button("Hủy", role: .cancel) {}
+            Button("Lưu") {
+                let trimmed = renameText.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty else { return }
+                studySet.name = trimmed
+                try? modelContext.save()
+            }
         }
     }
 

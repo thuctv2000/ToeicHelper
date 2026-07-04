@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct FlashCardView: View {
     let card: FlashCard
@@ -20,7 +23,7 @@ struct FlashCardView: View {
         }
         .offset(x: dragOffset.width)
         .rotationEffect(.degrees(Double(dragOffset.width / 20)))
-        .gesture(swipeGesture)
+        .gesture(isFlipped ? swipeGesture : rubberBandGesture)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: dragOffset)
         .animation(.easeInOut(duration: 0.4), value: isFlipped)
         .onTapGesture {
@@ -53,7 +56,7 @@ struct FlashCardView: View {
 
             Spacer()
 
-            Text("Chạm để lật • Vuốt phải = Dễ • Vuốt trái = Khó")
+            Text("Chạm để lật thẻ trước khi chấm")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -61,20 +64,6 @@ struct FlashCardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(cardBackground)
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(swipeColor, lineWidth: abs(dragOffset.width) > 20 ? 3 : 0)
-        )
-        .overlay(alignment: .topLeading) {
-            if dragOffset.width < -50 {
-                swipeBadge("Khó", color: .red)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if dragOffset.width > 50 {
-                swipeBadge("Dễ", color: .green)
-            }
-        }
     }
 
     // MARK: - Back (Vietnamese)
@@ -130,6 +119,10 @@ struct FlashCardView: View {
 
             // Nút đã thuộc
             Button {
+                #if os(iOS)
+                let generator = UINotificationFeedbackGenerator()
+                generator.notificationOccurred(.success)
+                #endif
                 onMastered()
             } label: {
                 Label("Đã thuộc", systemImage: "checkmark.seal.fill")
@@ -141,6 +134,20 @@ struct FlashCardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(cardBackground)
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(swipeColor, lineWidth: abs(dragOffset.width) > 20 ? 3 : 0)
+        )
+        .overlay(alignment: .topLeading) {
+            if dragOffset.width < -50 {
+                swipeBadge("Khó", color: .red)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if dragOffset.width > 50 {
+                swipeBadge("Dễ", color: .green)
+            }
+        }
     }
 
     private func difficultyButton(_ title: String, _ difficulty: ReviewDifficulty, color: Color) -> some View {
@@ -189,25 +196,42 @@ struct FlashCardView: View {
         return .clear
     }
 
-    private var swipeGesture: some Gesture {
-        DragGesture()
-            .onChanged { value in
-                dragOffset = value.translation
-            }
-            .onEnded { value in
-                if value.translation.width > 100 {
-                    withAnimation(.easeOut(duration: 0.3)) { dragOffset.width = 500 }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        onDifficulty(.easy)
+    private var swipeGesture: AnyGesture<Void> {
+        AnyGesture(
+            DragGesture()
+                .onChanged { value in
+                    dragOffset = value.translation
+                }
+                .onEnded { value in
+                    if value.translation.width > 100 {
+                        withAnimation(.easeOut(duration: 0.3)) { dragOffset.width = 500 }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            onDifficulty(.easy)
+                        }
+                    } else if value.translation.width < -100 {
+                        withAnimation(.easeOut(duration: 0.3)) { dragOffset.width = -500 }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            onDifficulty(.hard)
+                        }
+                    } else {
+                        dragOffset = .zero
                     }
-                } else if value.translation.width < -100 {
-                    withAnimation(.easeOut(duration: 0.3)) { dragOffset.width = -500 }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        onDifficulty(.hard)
-                    }
-                } else {
+                }
+                .map { _ in () }
+        )
+    }
+
+    /// Vuốt trên mặt trước chỉ tạo hiệu ứng đàn hồi nhẹ, không chấm điểm — bắt buộc lật thẻ trước.
+    private var rubberBandGesture: AnyGesture<Void> {
+        AnyGesture(
+            DragGesture()
+                .onChanged { value in
+                    dragOffset = CGSize(width: value.translation.width / 4, height: 0)
+                }
+                .onEnded { _ in
                     dragOffset = .zero
                 }
-            }
+                .map { _ in () }
+        )
     }
 }

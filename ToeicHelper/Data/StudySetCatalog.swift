@@ -65,6 +65,14 @@ enum StudySetCatalog {
         categoryNames[category] ?? category
     }
 
+    /// Nối hậu tố "- ngày tạo" vào tên bộ, vd "100 từ khởi đầu - 01/07/2026".
+    static func nameWithDate(_ base: String, date: Date = .now) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "vi_VN")
+        formatter.dateFormat = "dd/MM/yyyy"
+        return "\(base) - \(formatter.string(from: date))"
+    }
+
     /// Bộ theo từng chủ đề TOEIC.
     static var categoryTemplates: [StudySetTemplate] {
         let grouped = Dictionary(grouping: ToeicVocabularyData.allWords) { $0.category }
@@ -112,12 +120,13 @@ enum StudySetCatalog {
 
     /// Tạo một `StudySet` mới từ template và chèn vào ngữ cảnh dữ liệu.
     @discardableResult
-    static func createSet(from template: StudySetTemplate, in context: ModelContext) -> StudySet {
+    static func createSet(from template: StudySetTemplate, ownerUserID: String, in context: ModelContext) -> StudySet {
         let set = StudySet(
-            name: template.name,
+            name: nameWithDate(template.name),
             detail: template.detail,
             iconName: template.iconName,
-            isFromBuiltIn: true
+            isFromBuiltIn: true,
+            ownerUserID: ownerUserID
         )
         context.insert(set)
         for word in template.words {
@@ -127,11 +136,14 @@ enum StudySetCatalog {
                 phonetic: word.phonetic,
                 category: word.category,
                 example: word.example,
-                isFromBuiltIn: true,
-                studySet: set
+                isFromBuiltIn: true
             )
             context.insert(card)
+            // Gán quan hệ SAU khi cả hai đã ở trong context để inverse (set.cards) được thiết lập đúng.
+            card.studySet = set
         }
+        // Lưu tường minh để @Query ở StudySetListView refresh ngay khi đóng sheet.
+        try? context.save()
         return set
     }
 }

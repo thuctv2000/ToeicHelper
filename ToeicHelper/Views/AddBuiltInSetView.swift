@@ -3,7 +3,10 @@ import SwiftData
 
 /// Chọn các bộ dựng sẵn (curated theo kích thước + theo chủ đề TOEIC) để thêm.
 struct AddBuiltInSetView: View {
-    @Environment(\.modelContext) private var modelContext
+    /// Context của view cha (mainContext mà @Query đang quan sát). Trên macOS, sheet ở
+    /// cửa sổ riêng không kế thừa context từ .modelContainer, nên phải truyền vào.
+    let modelContext: ModelContext
+    let userID: String
     @Environment(\.dismiss) private var dismiss
 
     @State private var addedIDs: Set<String> = []
@@ -24,6 +27,9 @@ struct AddBuiltInSetView: View {
         .navigationTitle("Bộ dựng sẵn")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        // macOS: sheet co theo nội dung, cần frame tối thiểu để List không sụp chiều cao về 0.
+        .frame(minWidth: 420, minHeight: 520)
         #endif
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -35,7 +41,7 @@ struct AddBuiltInSetView: View {
     private func templateRow(_ template: StudySetTemplate) -> some View {
         let isAdded = addedIDs.contains(template.id)
         return Button {
-            StudySetCatalog.createSet(from: template, in: modelContext)
+            StudySetCatalog.createSet(from: template, ownerUserID: userID, in: modelContext)
             addedIDs.insert(template.id)
         } label: {
             HStack(spacing: 12) {

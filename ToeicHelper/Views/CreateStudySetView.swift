@@ -4,7 +4,9 @@ import SwiftData
 /// Tạo bộ từ vựng tùy chỉnh: đặt tên rồi chọn nguồn từ
 /// (từ vựng đã lưu trong app, hoặc các chủ đề TOEIC dựng sẵn).
 struct CreateStudySetView: View {
-    @Environment(\.modelContext) private var modelContext
+    /// Context của view cha (xem ghi chú ở AddBuiltInSetView).
+    let modelContext: ModelContext
+    let userID: String
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Vocabulary.createdAt, order: .reverse) private var savedVocab: [Vocabulary]
 
@@ -52,6 +54,8 @@ struct CreateStudySetView: View {
         .navigationTitle("Tạo bộ mới")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        .frame(minWidth: 420, minHeight: 520)
         #endif
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -120,9 +124,10 @@ struct CreateStudySetView: View {
 
     private func createSet() {
         let set = StudySet(
-            name: name.trimmingCharacters(in: .whitespaces),
+            name: StudySetCatalog.nameWithDate(name.trimmingCharacters(in: .whitespaces)),
             detail: "\(selectedCount) từ • tự tạo",
-            iconName: "star.fill"
+            iconName: "star.fill",
+            ownerUserID: userID
         )
         modelContext.insert(set)
 
@@ -132,10 +137,10 @@ struct CreateStudySetView: View {
                 let card = FlashCard(
                     english: vocab.english,
                     vietnamese: vocab.vietnamese,
-                    phonetic: vocab.phonetic,
-                    studySet: set
+                    phonetic: vocab.phonetic
                 )
                 modelContext.insert(card)
+                card.studySet = set
             }
         case .toeic:
             for word in ToeicVocabularyData.allWords where selectedCategories.contains(word.category) {
@@ -144,12 +149,13 @@ struct CreateStudySetView: View {
                     vietnamese: word.vietnamese,
                     phonetic: word.phonetic,
                     category: word.category,
-                    example: word.example,
-                    studySet: set
+                    example: word.example
                 )
                 modelContext.insert(card)
+                card.studySet = set
             }
         }
+        try? modelContext.save()
         dismiss()
     }
 }

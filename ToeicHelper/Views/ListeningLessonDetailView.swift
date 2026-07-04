@@ -1,0 +1,857 @@
+import SwiftUI
+import SwiftData
+#if os(iOS)
+import UIKit
+#endif
+
+enum ListeningDetailMode: String, CaseIterable {
+    case listen = "Nghe"
+    case dictation = "Chép chính tả"
+}
+
+/// Chi tiết một bài nghe: chế độ Nghe (phát toàn bài / từng câu, có transcript) và
+/// chế độ Chép chính tả (nghe từng câu, gõ lại, chấm theo từ).
+struct ListeningLessonDetailView: View {
+    let lessonID: Int
+
+    @State private var detail: ListeningLessonDetail?
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var mode: ListeningDetailMode = .listen
+
+    private let store = ListeningStore.shared
+
+    var body: some View {
+        Group {
+            if let detail {
+                content(detail)
+            } else if isLoading {
+                ProgressView("Đang tải bài học...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                emptyView
+            }
+        }
+        .navigationTitle(detail?.title ?? "Bài học")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .task {
+            await load()
+        }
+    }
+
+    private func content(_ detail: ListeningLessonDetail) -> some View {
+        VStack(spacing: 0) {
+            Picker("Chế độ", selection: $mode) {
+                ForEach(ListeningDetailMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding()
+
+            switch mode {
+            case .listen:
+                ListenModeView(detail: detail)
+            case .dictation:
+                DictationModeView(detail: detail)
+            }
+        }
+    }
+
+    private var emptyView: some View {
+        ContentUnavailableView {
+            Label("Không tải được bài học", systemImage: "wifi.slash")
+        } description: {
+            Text(errorMessage ?? "Kiểm tra kết nối và thử lại.")
+        } actions: {
+            Button("Thử lại") { Task { await load() } }
+                .buttonStyle(.borderedProminent)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func load() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        let result = await store.fetchLessonDetail(id: lessonID)
+        if let fetchedDetail = result.detail {
+            detail = fetchedDetail
+        } else {
+            errorMessage = result.error
+        }
+    }
+}
+
+// MARK: - Listen mode
+
+private struct ListenModeView: View {
+    let detail: ListeningLessonDetail
+
+    @Environment(\.modelContext) private var modelContext
+    @StateObject private var player = ListeningAudioPlayer()
+    @State private var showTranscript = true
+    @State private var playingSentencePosition: Int?
+    @State private var loopSentence = false
+    @State private var shadowingEnabled = false
+    @State private var shadowingTask: Task<Void, Never>?
+    @State private var isDraggingSlider = false
+    @State private var sliderValue: Double = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            fullAudioBar
+                .padding()
+            Divider()
+
+            controlsBar
+                .padding(.horizontal)
+                .padding(.top, 8)
+
+            List {
+                Section {
+                    ForEach(detail.sentences) { sentence in
+                        sentenceRow(sentence)
+                    }
+                }
+                if !detail.vocab.isEmpty {
+                    Section("Từ vựng") {
+                        ForEach(detail.vocab) { vocab in
+                            vocabRow(vocab)
+                        }
+                        addAllVocabButton
+                    }
+                }
+            }
+            #if os(macOS)
+            .listStyle(.inset(alternatesRowBackgrounds: true))
+            #endif
+        }
+        .onAppear {
+            player.nowPlayingTitle = detail.title
+            if UserDefaults.standard.bool(forKey: "listeningAutoPlay"), player.currentURLString == nil {
+                playingSentencePosition = nil
+                player.play(urlString: detail.fullAudioURL)
+            }
+        }
+        .onDisappear {
+            shadowingTask?.cancel()
+            player.stop()
+        }
+        .onChange(of: loopSentence) { _, newValue in
+            player.loopEnabled = newValue
+        }
+    }
+
+    private var controlsBar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Toggle("Hiện lời thoại", isOn: $showTranscript)
+                Spacer()
+                speedMenu
+            }
+            HStack {
+                Toggle("Lặp câu", isOn: $loopSentence)
+                    .toggleStyle(.switch)
+                Spacer()
+                Toggle("Shadowing", isOn: $shadowingEnabled)
+                    .toggleStyle(.switch)
+                    .onChange(of: shadowingEnabled) { _, newValue in
+                        if newValue {
+                            startShadowing()
+                        } else {
+                            stopShadowing()
+                        }
+                    }
+            }
+        }
+    }
+
+    private var speedMenu: some View {
+        Menu {
+            ForEach([0.5, 0.75, 1.0, 1.25, 1.5], id: \.self) { rate in
+                Button {
+                    player.playbackRate = Float(rate)
+                } label: {
+                    if player.playbackRate == Float(rate) {
+                        Label(speedLabel(rate), systemImage: "checkmark")
+                    } else {
+                        Text(speedLabel(rate))
+                    }
+                }
+            }
+        } label: {
+            Label(speedLabel(Double(player.playbackRate)), systemImage: "speedometer")
+                .font(.caption.weight(.medium))
+        }
+    }
+
+    private func speedLabel(_ rate: Double) -> String {
+        "\(rate == rate.rounded() ? String(format: "%.0fx", rate) : String(format: "%.2gx", rate))"
+    }
+
+    private var isPlayingFullAudio: Bool { player.currentURLString == detail.fullAudioURL }
+
+    private var fullAudioBar: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 16) {
+                Button {
+                    if shadowingEnabled {
+                        // Trong chế độ shadowing, nút này điều khiển tạm dừng/tiếp tục chuỗi phát.
+                        if player.isPlaying {
+                            player.pause()
+                        } else {
+                            player.togglePlayPause()
+                        }
+                    } else if isPlayingFullAudio {
+                        player.togglePlayPause()
+                    } else {
+                        playingSentencePosition = nil
+                        player.play(urlString: detail.fullAudioURL)
+                    }
+                } label: {
+                    Image(systemName: (player.isPlaying) ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 40))
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shadowingEnabled ? "Đang shadowing" : "Nghe toàn bài")
+                        .font(.subheadline.weight(.semibold))
+                    Text(detail.contentType.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            if isPlayingFullAudio, !shadowingEnabled {
+                seekBar
+            }
+        }
+        .padding(12)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var seekBar: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 12) {
+                Button {
+                    player.skip(by: -5)
+                } label: {
+                    Image(systemName: "gobackward.5")
+                }
+                .buttonStyle(.plain)
+
+                Slider(
+                    value: Binding(
+                        get: { isDraggingSlider ? sliderValue : player.currentTime },
+                        set: { sliderValue = $0 }
+                    ),
+                    in: 0...max(player.duration, 0.1),
+                    onEditingChanged: { editing in
+                        if editing {
+                            isDraggingSlider = true
+                            sliderValue = player.currentTime
+                        } else {
+                            player.seek(to: sliderValue)
+                            isDraggingSlider = false
+                        }
+                    }
+                )
+
+                Button {
+                    player.skip(by: 5)
+                } label: {
+                    Image(systemName: "goforward.5")
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack {
+                Text(formatTime(isDraggingSlider ? sliderValue : player.currentTime))
+                Spacer()
+                Text(formatTime(player.duration))
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded())
+        let minutes = total / 60
+        let secs = total % 60
+        return String(format: "%d:%02d", minutes, secs)
+    }
+
+    private func sentenceRow(_ sentence: ListeningSentence) -> some View {
+        let isPlayingThis = player.isPlaying && playingSentencePosition == sentence.position
+        return Button {
+            guard !shadowingEnabled else { return }
+            playingSentencePosition = sentence.position
+            player.loopEnabled = loopSentence
+            player.play(urlString: sentence.audioURL) {
+                if !loopSentence {
+                    playingSentencePosition = nil
+                }
+            }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: isPlayingThis ? "pause.circle.fill" : "play.circle")
+                    .foregroundStyle(.tint)
+                    .font(.title3)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    if detail.contentType == .conversation, let speaker = detail.speaker(for: sentence.speakerTag) {
+                        Text(speakerLabel(speaker))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    if showTranscript {
+                        Text(sentence.textDisplay)
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text("Câu \(sentence.position)")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 4)
+        .listRowBackground(
+            playingSentencePosition == sentence.position && shadowingEnabled
+                ? Color.accentColor.opacity(0.15)
+                : Color.clear
+        )
+    }
+
+    private func speakerLabel(_ speaker: ListeningSpeaker) -> String {
+        var parts = [speaker.tag]
+        if let role = speaker.role { parts.append(role) }
+        return parts.joined(separator: " • ")
+    }
+
+    private func vocabRow(_ vocab: ListeningVocab) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(vocab.word).font(.body.weight(.medium))
+                    if let phonetic = vocab.phonetic, !phonetic.isEmpty {
+                        Text(phonetic)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text(vocab.meaningVi)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            VocabAddButton(vocab: vocab, modelContext: modelContext)
+        }
+    }
+
+    private var addAllVocabButton: some View {
+        Button {
+            VocabFlashcardHelper.addAll(detail.vocab, modelContext: modelContext)
+        } label: {
+            Label("Thêm tất cả vào Flash Cards", systemImage: "plus.rectangle.on.folder")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+    }
+
+    // MARK: - Shadowing
+
+    private func startShadowing() {
+        shadowingTask?.cancel()
+        loopSentence = false
+        player.loopEnabled = false
+        shadowingTask = Task {
+            for sentence in detail.sentences {
+                if Task.isCancelled { return }
+                playingSentencePosition = sentence.position
+                await playAndWait(sentence)
+                if Task.isCancelled { return }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+            if !Task.isCancelled {
+                shadowingEnabled = false
+                playingSentencePosition = nil
+            }
+        }
+    }
+
+    private func stopShadowing() {
+        shadowingTask?.cancel()
+        shadowingTask = nil
+        player.stop()
+        playingSentencePosition = nil
+    }
+
+    /// Phát một câu và chờ tới khi phát xong (dùng continuation qua onFinished callback).
+    private func playAndWait(_ sentence: ListeningSentence) async {
+        await withCheckedContinuation { continuation in
+            player.play(urlString: sentence.audioURL) {
+                continuation.resume()
+            }
+        }
+    }
+}
+
+// MARK: - Vocab -> Flashcard sharing helpers
+
+/// Tên bộ Flash Cards dùng chung cho từ vựng gom được khi luyện nghe. Cố định để tìm-hoặc-tạo
+/// cùng một bộ giữa các phiên học khác nhau.
+enum VocabFlashcardHelper {
+    static let studySetName = "Từ vựng luyện nghe"
+
+    static func findOrCreateStudySet(modelContext: ModelContext) -> StudySet {
+        let name = studySetName
+        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
+        if let existing = try? modelContext.fetch(descriptor).first {
+            return existing
+        }
+        let set = StudySet(
+            name: studySetName,
+            detail: "Từ vựng gom từ các bài luyện nghe",
+            iconName: "headphones",
+            ownerUserID: AuthService.shared.userID ?? ""
+        )
+        modelContext.insert(set)
+        return set
+    }
+
+    static func isAdded(_ vocab: ListeningVocab, modelContext: ModelContext) -> Bool {
+        let name = studySetName
+        let word = vocab.word.lowercased()
+        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
+        guard let set = try? modelContext.fetch(descriptor).first else { return false }
+        return set.cards.contains { $0.english.lowercased() == word }
+    }
+
+    static func add(_ vocab: ListeningVocab, modelContext: ModelContext) {
+        let set = findOrCreateStudySet(modelContext: modelContext)
+        let word = vocab.word.lowercased()
+        guard !set.cards.contains(where: { $0.english.lowercased() == word }) else { return }
+        let card = FlashCard(english: vocab.word, vietnamese: vocab.meaningVi, phonetic: vocab.phonetic ?? "")
+        modelContext.insert(card)
+        card.studySet = set
+        try? modelContext.save()
+    }
+
+    static func addAll(_ vocabList: [ListeningVocab], modelContext: ModelContext) {
+        let set = findOrCreateStudySet(modelContext: modelContext)
+        let existingWords = Set(set.cards.map { $0.english.lowercased() })
+        for vocab in vocabList where !existingWords.contains(vocab.word.lowercased()) {
+            let card = FlashCard(english: vocab.word, vietnamese: vocab.meaningVi, phonetic: vocab.phonetic ?? "")
+            modelContext.insert(card)
+            card.studySet = set
+        }
+        try? modelContext.save()
+    }
+}
+
+/// Nút thêm 1 từ vựng vào Flash Cards; hiển thị dấu tick nếu đã có sẵn trong bộ.
+private struct VocabAddButton: View {
+    let vocab: ListeningVocab
+    let modelContext: ModelContext
+
+    var body: some View {
+        if VocabFlashcardHelper.isAdded(vocab, modelContext: modelContext) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        } else {
+            Button {
+                VocabFlashcardHelper.add(vocab, modelContext: modelContext)
+            } label: {
+                Image(systemName: "plus.circle")
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+// MARK: - Dictation mode
+
+/// Trạng thái đã lưu cho một câu: input người dùng gõ, kết quả chấm (nếu đã kiểm tra/xem đáp án),
+/// và mức gợi ý đã dùng. Lưu theo mảng song song với `sentences` để cho phép back/forward mà
+/// không mất dữ liệu và không đếm điểm trùng lặp.
+private struct DictationSentenceState {
+    var userInput: String = ""
+    var results: [DictationWordResult]?
+    var userResults: [DictationUserWordResult]?
+    var revealed = false
+    var hintLevel = 0   // 0 = tắt, 1 = số từ, 2 = + chữ cái đầu
+}
+
+private struct DictationModeView: View {
+    let detail: ListeningLessonDetail
+
+    @Environment(\.modelContext) private var modelContext
+    @StateObject private var player = ListeningAudioPlayer()
+    @State private var currentIndex = 0
+    @State private var userInput = ""
+    @State private var states: [DictationSentenceState]
+    @State private var finishRecorded = false
+    @State private var autoAdvanceTask: Task<Void, Never>?
+    @FocusState private var inputFocused: Bool
+
+    private var sentences: [ListeningSentence] { detail.sentences }
+    private var currentSentence: ListeningSentence? {
+        guard sentences.indices.contains(currentIndex) else { return nil }
+        return sentences[currentIndex]
+    }
+
+    init(detail: ListeningLessonDetail) {
+        self.detail = detail
+        _states = State(initialValue: Array(repeating: DictationSentenceState(), count: detail.sentences.count))
+    }
+
+    /// Tổng số câu đúng hoàn toàn / tổng số câu đã thử, tính lại từ mảng trạng thái (tránh đếm trùng).
+    private var correctTotal: Int {
+        states.reduce(0) { partial, state in
+            guard let results = state.results else { return partial }
+            let allCorrect = results.allSatisfy { if case .correct = $0 { return true } else { return false } }
+            return partial + (allCorrect && !results.isEmpty ? 1 : 0)
+        }
+    }
+    private var attemptedTotal: Int {
+        states.filter { $0.results != nil }.count
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let sentence = currentSentence {
+                ScrollView {
+                    VStack(spacing: 20) {
+                        progressHeader
+
+                        playbackControls(sentence)
+
+                        hintView(sentence)
+
+                        if let results = states[currentIndex].results {
+                            resultView(results, userResults: states[currentIndex].userResults)
+                        } else if states[currentIndex].revealed {
+                            Text(sentence.textDisplay)
+                                .font(.body)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
+                                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        }
+
+                        TextField("Gõ những gì bạn nghe được...", text: $userInput, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($inputFocused)
+                            .onSubmit(submit)
+                            #if os(iOS)
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
+                            #endif
+
+                        actionButtons
+
+                        navButtons
+
+                        if !detail.vocab.isEmpty {
+                            vocabSection
+                        }
+                    }
+                    .padding()
+                }
+            } else {
+                ContentUnavailableView("Bài học không có câu nào", systemImage: "text.badge.xmark")
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .onAppear { playCurrent() }
+        .onDisappear {
+            autoAdvanceTask?.cancel()
+            player.stop()
+        }
+    }
+
+    private var progressHeader: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("Câu \(currentIndex + 1)/\(sentences.count)")
+                    .font(.caption.bold())
+                Spacer()
+                Text("Điểm: \(correctTotal)/\(attemptedTotal)")
+                    .font(.caption.bold())
+                    .foregroundStyle(.green)
+            }
+            GeometryReader { geo in
+                let progress = sentences.isEmpty ? 0 : CGFloat(currentIndex) / CGFloat(sentences.count)
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Color.secondary.opacity(0.15))
+                    Rectangle().fill(Color.accentColor)
+                        .frame(width: geo.size.width * progress)
+                }
+            }
+            .frame(height: 4)
+        }
+    }
+
+    private func playbackControls(_ sentence: ListeningSentence) -> some View {
+        HStack(spacing: 16) {
+            Button {
+                player.play(urlString: sentence.audioURL)
+            } label: {
+                Label("Nghe lại", systemImage: "arrow.counterclockwise.circle.fill")
+                    .font(.title3)
+            }
+            .buttonStyle(.plain)
+
+            if detail.contentType == .conversation, let speaker = detail.speaker(for: sentence.speakerTag) {
+                Text(speaker.tag)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.secondary.opacity(0.15), in: Capsule())
+            }
+            Spacer()
+
+            Button {
+                cycleHint()
+            } label: {
+                Label("Gợi ý", systemImage: "lightbulb")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func hintView(_ sentence: ListeningSentence) -> some View {
+        let level = states[currentIndex].hintLevel
+        return Group {
+            if level > 0 {
+                Text(hintText(for: sentence, level: level))
+                    .font(.body.monospaced())
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// Sinh chuỗi gợi ý: level 1 hiện số ký tự dưới dạng gạch dưới, level 2 thêm chữ cái đầu.
+    private func hintText(for sentence: ListeningSentence, level: Int) -> String {
+        let words = DictationScorer.words(from: sentence.textDisplay)
+        return words.map { word in
+            guard level >= 2, let first = word.first else {
+                return String(repeating: "_", count: max(word.count, 1))
+            }
+            let rest = String(repeating: "_", count: max(word.count - 1, 0))
+            return "\(first)\(rest)"
+        }.joined(separator: " ")
+    }
+
+    private func resultView(_ results: [DictationWordResult], userResults: [DictationUserWordResult]?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Đáp án")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                FlowLayout(spacing: 6) {
+                    ForEach(Array(results.enumerated()), id: \.offset) { _, result in
+                        switch result {
+                        case .correct(let word):
+                            Text(word)
+                                .foregroundStyle(.green)
+                        case .wrong(let word):
+                            Text(word)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+            }
+
+            if let userResults, !userResults.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Bạn gõ")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    FlowLayout(spacing: 6) {
+                        ForEach(Array(userResults.enumerated()), id: \.offset) { _, result in
+                            switch result {
+                            case .matched(let word):
+                                Text(word)
+                                    .foregroundStyle(.green)
+                            case .wrong(let word):
+                                Text(word)
+                                    .foregroundStyle(.red)
+                                    .strikethrough(true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var actionButtons: some View {
+        HStack(spacing: 10) {
+            Button("Kiểm tra") { submit() }
+                .buttonStyle(.borderedProminent)
+                .disabled(userInput.trimmingCharacters(in: .whitespaces).isEmpty || states[currentIndex].results != nil)
+
+            Button("Đáp án") { reveal() }
+                .buttonStyle(.bordered)
+
+            Spacer()
+        }
+    }
+
+    private var navButtons: some View {
+        HStack(spacing: 10) {
+            Button("Câu trước") { previous() }
+                .buttonStyle(.bordered)
+                .disabled(currentIndex == 0)
+
+            Spacer()
+
+            Button("Câu tiếp") { next() }
+                .buttonStyle(.bordered)
+                .disabled(currentIndex >= sentences.count - 1)
+        }
+    }
+
+    private var vocabSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Từ vựng")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    VocabFlashcardHelper.addAll(detail.vocab, modelContext: modelContext)
+                } label: {
+                    Label("Thêm tất cả", systemImage: "plus.rectangle.on.folder")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+            }
+            ForEach(detail.vocab) { vocab in
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(vocab.word).font(.body.weight(.medium))
+                            if let phonetic = vocab.phonetic, !phonetic.isEmpty {
+                                Text(phonetic).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(vocab.meaningVi).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VocabAddButton(vocab: vocab, modelContext: modelContext)
+                }
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    // MARK: - Actions
+
+    private func playCurrent() {
+        guard let sentence = currentSentence else { return }
+        player.play(urlString: sentence.audioURL)
+    }
+
+    private func cycleHint() {
+        let level = states[currentIndex].hintLevel
+        states[currentIndex].hintLevel = level >= 2 ? 0 : level + 1
+    }
+
+    private func submit() {
+        guard let sentence = currentSentence, states[currentIndex].results == nil else { return }
+        let scored = DictationScorer.scoreWithUserSide(userInput: userInput, expected: sentence.textDisplay)
+        states[currentIndex].results = scored.results
+        states[currentIndex].userResults = scored.userResults
+        states[currentIndex].userInput = userInput
+        inputFocused = false
+
+        let isFullyCorrect = scored.correctCount == scored.totalCount && scored.totalCount > 0
+        if isFullyCorrect {
+            ProgressStore.shared.recordSentenceCompleted(lessonID: detail.id, totalSentences: sentences.count)
+        }
+        playFeedbackHaptic(success: isFullyCorrect)
+        checkLessonFinished()
+
+        if isFullyCorrect, currentIndex < sentences.count - 1 {
+            scheduleAutoAdvance()
+        }
+    }
+
+    private func reveal() {
+        states[currentIndex].revealed = true
+        if states[currentIndex].results == nil, let sentence = currentSentence {
+            let scored = DictationScorer.scoreWithUserSide(userInput: userInput, expected: sentence.textDisplay)
+            states[currentIndex].results = scored.results
+            states[currentIndex].userResults = scored.userResults
+            states[currentIndex].userInput = userInput
+        }
+        checkLessonFinished()
+    }
+
+    private func scheduleAutoAdvance() {
+        autoAdvanceTask?.cancel()
+        autoAdvanceTask = Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            next()
+        }
+    }
+
+    private func previous() {
+        guard currentIndex > 0 else { return }
+        autoAdvanceTask?.cancel()
+        currentIndex -= 1
+        loadStateForCurrentIndex()
+        playCurrent()
+    }
+
+    private func next() {
+        guard currentIndex < sentences.count - 1 else { return }
+        autoAdvanceTask?.cancel()
+        currentIndex += 1
+        loadStateForCurrentIndex()
+        playCurrent()
+    }
+
+    /// Nạp lại input đã lưu (hoặc rỗng) khi chuyển câu, để back/forward không mất dữ liệu.
+    private func loadStateForCurrentIndex() {
+        userInput = states[currentIndex].userInput
+        inputFocused = false
+    }
+
+    #if os(iOS)
+    private func playFeedbackHaptic(success: Bool) {
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(success ? .success : .error)
+    }
+    #else
+    private func playFeedbackHaptic(success: Bool) {}
+    #endif
+
+    /// Khi người dùng đã có kết quả cho câu cuối cùng, ghi nhận điểm hoàn thành bài học.
+    private func checkLessonFinished() {
+        guard !finishRecorded, currentIndex == sentences.count - 1, states[currentIndex].results != nil else { return }
+        finishRecorded = true
+        let scorePercent = attemptedTotal > 0 ? (Double(correctTotal) / Double(attemptedTotal)) * 100 : 0
+        ProgressStore.shared.recordLessonFinished(lessonID: detail.id, totalSentences: sentences.count, score: scorePercent)
+        ProgressStore.shared.recordActivity(sentences: sentences.count, seconds: 0)
+        Task { await ProgressStore.shared.syncNow() }
+    }
+}

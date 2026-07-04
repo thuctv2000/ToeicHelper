@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>838982995746-8sdlil4dl60cgokpiuphndtgp8ror6t2.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.838982995746-8sdlil4dl60cgokpiuphndtgp8ror6t2</string>
+	<key>API_KEY</key>
+	<string>AIzaSyAs23wEsYY09lfN4ORFVeQS02wVZsJ1e0I</string>
+	<key>GCM_SENDER_ID</key>
+	<string>838982995746</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.lazypanda.ToeicHelper</string>
+	<key>PROJECT_ID</key>
+	<string>toeic-helper</string>
+	<key>STORAGE_BUCKET</key>
+	<string>toeic-helper.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:838982995746:ios:daca5531a565c2c5e19f7b</string>
+</dict>
+</plist>

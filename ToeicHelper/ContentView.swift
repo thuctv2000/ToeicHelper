@@ -11,6 +11,11 @@ enum DateFilter: String, CaseIterable {
 }
 
 struct ContentView: View {
+    let userID: String
+
+    @ObservedObject private var auth = AuthService.shared
+    @ObservedObject private var router = DeepLinkRouter.shared
+
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Vocabulary.createdAt, order: .reverse) private var allVocabularies: [Vocabulary]
 
@@ -18,6 +23,7 @@ struct ContentView: View {
     @State private var dateFilter: DateFilter = .all
     @State private var customStartDate = Calendar.current.date(byAdding: .day, value: -7, to: .now)!
     @State private var customEndDate = Date.now
+    @State private var presentedLessonID: Int?
 
     private var filteredVocabularies: [Vocabulary] {
         var result = allVocabularies
@@ -58,11 +64,56 @@ struct ContentView: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        macOSLayout
-        #else
-        iOSLayout
-        #endif
+        Group {
+            #if os(macOS)
+            macOSLayout
+            #else
+            iOSLayout
+            #endif
+        }
+        .onChange(of: router.pendingRoute) { _, route in
+            handle(route)
+        }
+        .onAppear {
+            handle(router.pendingRoute)
+        }
+        .sheet(isPresented: presentedLessonIDBinding) {
+            if let lessonID = presentedLessonID {
+                NavigationStack {
+                    ListeningLessonDetailView(lessonID: lessonID)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Đóng") { presentedLessonID = nil }
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    /// Xử lý route đang chờ từ `DeepLinkRouter` (deep link hoặc bấm vào thông báo).
+    /// `DeepLinkRouter.apply` đã tự chuyển `selectedTab`; ở đây chỉ cần xử lý phần điều hướng
+    /// chi tiết hơn (mở sheet bài nghe) rồi tiêu thụ route.
+    private func handle(_ route: DeepLinkRoute?) {
+        guard let route else { return }
+        switch route {
+        case .lesson(let idString):
+            if let id = Int(idString) {
+                presentedLessonID = id
+            }
+        default:
+            break
+        }
+        router.consumePendingRoute()
+    }
+
+    private var presentedLessonIDBinding: Binding<Bool> {
+        Binding(
+            get: { presentedLessonID != nil },
+            set: { isPresented in
+                if !isPresented { presentedLessonID = nil }
+            }
+        )
     }
 
     // MARK: - macOS Layout (3 panels)
@@ -78,9 +129,17 @@ struct ContentView: View {
                 .frame(minWidth: 350)
 
             NavigationStack {
-                StudySetListView()
+                StudySetListView(userID: userID)
             }
             .frame(minWidth: 400, idealWidth: 450)
+
+            NavigationStack {
+                ListeningHomeView()
+            }
+            .frame(minWidth: 400, idealWidth: 450)
+
+            AccountView(auth: auth)
+                .frame(minWidth: 300, idealWidth: 340)
         }
         .frame(minWidth: 1050, minHeight: 500)
     }
@@ -89,7 +148,7 @@ struct ContentView: View {
     // MARK: - iOS Layout (Tab based)
     #if os(iOS)
     private var iOSLayout: some View {
-        TabView {
+        TabView(selection: $router.selectedTab) {
             NavigationStack {
                 NotepadView()
                     .navigationTitle("Notepad")
@@ -98,6 +157,7 @@ struct ContentView: View {
             .tabItem {
                 Label("Notepad", systemImage: "note.text")
             }
+            .tag(AppTab.notepad)
 
             NavigationStack {
                 vocabularyListView
@@ -107,13 +167,29 @@ struct ContentView: View {
             .tabItem {
                 Label("Từ vựng", systemImage: "book.fill")
             }
+            .tag(AppTab.vocabulary)
 
             NavigationStack {
-                StudySetListView()
+                StudySetListView(userID: userID)
             }
             .tabItem {
                 Label("Flash Cards", systemImage: "rectangle.on.rectangle.angled")
             }
+            .tag(AppTab.flashCards)
+
+            NavigationStack {
+                ListeningHomeView()
+            }
+            .tabItem {
+                Label("Nghe", systemImage: "headphones")
+            }
+            .tag(AppTab.listening)
+
+            AccountView(auth: auth)
+                .tabItem {
+                    Label("Tài khoản", systemImage: "person.crop.circle")
+                }
+                .tag(AppTab.account)
         }
     }
     #endif
@@ -201,6 +277,6 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(userID: "preview-user")
         .modelContainer(for: Vocabulary.self, inMemory: true)
 }
