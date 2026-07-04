@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chính sách quyền riêng tư - ToeicHelper</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+    color: #1c1c1e;
+    background: #ffffff;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 24px 20px 60px;
+  }
+  h1 {
+    font-size: 1.6rem;
+    margin-bottom: 4px;
+  }
+  h2 {
+    font-size: 1.15rem;
+    margin-top: 2em;
+    border-bottom: 1px solid #e5e5ea;
+    padding-bottom: 6px;
+  }
+  .updated {
+    color: #6e6e73;
+    font-size: 0.9rem;
+    margin-bottom: 2em;
+  }
+  ul {
+    padding-left: 1.2em;
+  }
+  li {
+    margin-bottom: 6px;
+  }
+  a {
+    color: #007aff;
+    word-break: break-word;
+  }
+  code {
+    background: #f2f2f7;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.92em;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1em 0;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border: 1px solid #e5e5ea;
+    font-size: 0.95rem;
+    vertical-align: top;
+  }
+  th {
+    background: #f9f9fb;
+  }
+  footer {
+    margin-top: 3em;
+    color: #6e6e73;
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+
+<h1>Chính sách quyền riêng tư</h1>
+<p class="updated">Ứng dụng: <strong>ToeicHelper</strong> — Nhà phát triển: Trần Văn Thức<br>Cập nhật lần cuối: 05/07/2026</p>
+
+<p>Chính sách này giải thích ToeicHelper thu thập, sử dụng và bảo vệ dữ liệu của bạn như thế nào. Chúng tôi chỉ thu thập những gì cần thiết để ứng dụng hoạt động — không bán, không chia sẻ dữ liệu cho bên thứ ba vì mục đích quảng cáo.</p>
+
+<h2>1. Dữ liệu chúng tôi thu thập</h2>
+<table>
+  <tr><th>Loại dữ liệu</th><th>Mô tả</th></tr>
+  <tr>
+    <td>Định danh tài khoản (Firebase Authentication)</td>
+    <td>Mã định danh ẩn danh (UID) khi bạn dùng "Tài khoản khách"; hoặc email và tên hiển thị nếu bạn liên kết đăng nhập bằng Apple hoặc Google.</td>
+  </tr>
+  <tr>
+    <td>Tiến độ học tập</td>
+    <td>Bài học đã hoàn thành, điểm số, thời gian học, chuỗi ngày học liên tiếp (streak). Dữ liệu này được đồng bộ lên máy chủ của nhà phát triển để bạn có thể xem lại tiến độ trên nhiều thiết bị.</td>
+  </tr>
+  <tr>
+    <td>Device push token</td>
+    <td>Khi bạn bật thông báo, thiết bị của bạn được cấp một token đẩy (push token qua Firebase Cloud Messaging) để gửi thông báo nhắc học. Token này chỉ được tạo/gửi lên máy chủ sau khi bạn chủ động bật thông báo trong Cài đặt.</td>
+  </tr>
+</table>
+
+<h2>2. Mục đích sử dụng</h2>
+<ul>
+  <li>Đồng bộ tiến độ học (điểm số, bài đã hoàn thành, streak) giữa các thiết bị của bạn.</li>
+  <li>Gửi thông báo nhắc học hằng ngày và thông báo về nội dung mới (chỉ khi bạn đã bật quyền thông báo).</li>
+  <li>Xác thực tài khoản để bảo vệ dữ liệu học tập của bạn.</li>
+</ul>
+
+<h2>3. Dữ liệu chúng tôi KHÔNG thu thập</h2>
+<ul>
+  <li>Vị trí (location) của bạn.</li>
+  <li>Danh bạ (contacts).</li>
+  <li>Không theo dõi (tracking) hoạt động của bạn trên các ứng dụng hoặc trang web khác.</li>
+  <li>Không hiển thị quảng cáo và không thu thập dữ liệu cho mục đích quảng cáo.</li>
+</ul>
+
+<h2>4. Nơi lưu trữ dữ liệu</h2>
+<p>Dữ liệu xác thực được lưu trữ bởi Firebase Authentication (Google). Dữ liệu tiến độ học tập và device token được lưu trên máy chủ do nhà phát triển vận hành, chỉ phục vụ mục đích đồng bộ và thông báo nêu trên.</p>
+
+<h2>5. Quyền của bạn</h2>
+<ul>
+  <li><strong>Xoá tài khoản:</strong> Vào <em>Tài khoản → Xoá tài khoản</em> trong ứng dụng để xoá toàn bộ dữ liệu liên quan trên máy chủ và trên Firebase. Thao tác này không thể hoàn tác.</li>
+  <li><strong>Tắt thông báo:</strong> Bạn có thể tắt thông báo bất kỳ lúc nào trong Cài đặt thông báo của ứng dụng hoặc trong Cài đặt hệ thống của thiết bị.</li>
+  <li><strong>Liên hệ:</strong> Nếu có câu hỏi hoặc yêu cầu liên quan đến dữ liệu cá nhân, vui lòng liên hệ <a href="mailto:tranvanthuc2dev@gmail.com">tranvanthuc2dev@gmail.com</a>.</li>
+</ul>
+
+<h2>6. Thay đổi chính sách</h2>
+<p>Chính sách này có thể được cập nhật theo thời gian khi ứng dụng bổ sung tính năng mới. Phiên bản mới nhất luôn được đăng tại địa chỉ này.</p>
+
+<footer>
+  ToeicHelper &middot; Trần Văn Thức &middot; <a href="mailto:tranvanthuc2dev@gmail.com">tranvanthuc2dev@gmail.com</a>
+</footer>
+
+</body>
+</html>

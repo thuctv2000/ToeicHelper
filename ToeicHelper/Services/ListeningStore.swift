@@ -14,7 +14,9 @@ final class ListeningStore: ObservableObject {
     private let api = ListeningAPIClient.shared
     private let cache = ListeningCache.shared
 
-    private init() {}
+    private init() {
+        cache.seedFromBundleIfNeeded()
+    }
 
     func loadTopics(forceRefresh: Bool = false) async {
         if let cached: [ListeningTopic] = cache.load([ListeningTopic].self, key: ListeningCache.topicsKey), !forceRefresh || topics.isEmpty {
@@ -49,7 +51,7 @@ final class ListeningStore: ObservableObject {
         }
     }
 
-    func fetchLessonDetail(id: Int) async -> (detail: ListeningLessonDetail?, error: String?) {
+    func fetchLessonDetail(id: String) async -> (detail: ListeningLessonDetail?, error: String?) {
         let key = ListeningCache.lessonDetailKey(id: id)
         let cached: ListeningLessonDetail? = cache.load(ListeningLessonDetail.self, key: key)
         do {

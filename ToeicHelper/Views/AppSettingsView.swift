@@ -45,6 +45,10 @@ struct AppSettingsView: View {
     private static let baseURLKey = "listeningAPIBaseURL"
     private static let autoPlayKey = "listeningAutoPlay"
 
+    /// Đổi 2 URL này khi hosting chính sách quyền riêng tư / điều khoản sử dụng thay đổi.
+    private static let privacyPolicyURL = URL(string: "https://zipmaster.cc/toeichelper/privacy.html")!
+    private static let termsOfUseURL = URL(string: "https://zipmaster.cc/toeichelper/terms.html")!
+
     @State private var baseURLText: String = UserDefaults.standard.string(forKey: AppSettingsView.baseURLKey)
         .flatMap { $0.isEmpty ? nil : $0 } ?? AppSettingsView.defaultBaseURL
     @State private var baseURLError: String?
@@ -278,6 +282,8 @@ struct AppSettingsView: View {
             LabeledContent("Phiên bản", value: appVersion)
             LabeledContent("Build", value: appBuild)
             LabeledContent("Firebase project", value: firebaseProjectID)
+            Link("Chính sách quyền riêng tư", destination: AppSettingsView.privacyPolicyURL)
+            Link("Điều khoản sử dụng", destination: AppSettingsView.termsOfUseURL)
         }
     }
 
