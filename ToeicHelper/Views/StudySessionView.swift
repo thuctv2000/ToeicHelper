@@ -16,6 +16,14 @@ struct StudySessionView: View {
     @State private var cardID = UUID()
     @State private var sessionComplete = false
 
+    // Tự phát âm khi lật thẻ + chiều học (Anh→Việt / Việt→Anh), nhớ lựa chọn giữa các phiên
+    @AppStorage("flashcardAutoSpeak") private var autoSpeak = true
+    @AppStorage("flashcardDirection") private var directionRaw = StudyDirection.enToVi.rawValue
+
+    private var direction: StudyDirection {
+        StudyDirection(rawValue: directionRaw) ?? .enToVi
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if queue.isEmpty {
@@ -26,6 +34,7 @@ struct StudySessionView: View {
                 progressHeader
                 FlashCardView(
                     card: queue[currentIndex],
+                    direction: direction,
                     onDifficulty: { difficulty in
                         queue[currentIndex].mark(difficulty)
                         reviewedCount += 1
@@ -47,6 +56,8 @@ struct StudySessionView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .onAppear { if queue.isEmpty && !sessionComplete { startSession() } }
+        // Đổi chiều học giữa chừng: dựng lại thẻ hiện tại về mặt trước để giữ luật "lật rồi mới chấm"
+        .onChange(of: directionRaw) { cardID = UUID() }
     }
 
     // MARK: - Header
@@ -65,7 +76,33 @@ struct StudySessionView: View {
             HStack {
                 Text("\(currentIndex + 1)/\(queue.count)")
                     .font(.caption.bold())
+
                 Spacer()
+
+                // Chọn chiều học: đổi giữa Anh→Việt và Việt→Anh
+                Menu {
+                    Picker("Chiều học", selection: $directionRaw) {
+                        ForEach(StudyDirection.allCases, id: \.rawValue) { dir in
+                            Text(dir.label).tag(dir.rawValue)
+                        }
+                    }
+                } label: {
+                    Label(direction.label, systemImage: "arrow.left.arrow.right")
+                        .font(.caption)
+                }
+                .fixedSize()
+
+                // Bật/tắt tự phát âm khi lật thẻ
+                Button {
+                    autoSpeak.toggle()
+                } label: {
+                    Image(systemName: autoSpeak ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .foregroundStyle(autoSpeak ? Color.accentColor : Color.secondary)
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .help(autoSpeak ? "Tắt tự phát âm khi lật thẻ" : "Bật tự phát âm khi lật thẻ")
+
                 Label("\(masteredCount)", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(.green)
                     .font(.caption)

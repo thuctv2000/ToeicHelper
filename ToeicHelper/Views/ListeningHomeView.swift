@@ -27,6 +27,8 @@ struct ListeningHomeView: View {
                     .padding(.horizontal)
                     .padding(.top, 8)
 
+                    continueLearningSection
+
                     levelFilterBar
                         .padding(.horizontal)
                         .padding(.top, 8)
@@ -49,6 +51,9 @@ struct ListeningHomeView: View {
         #endif
         .navigationDestination(for: ListeningTopic.self) { topic in
             ListeningLessonListView(topic: topic.topic, initialLevel: selectedLevel)
+        }
+        .navigationDestination(for: LessonProgress.self) { record in
+            ListeningLessonDetailView(lessonID: record.lessonID)
         }
         .navigationDestination(isPresented: $showStats) {
             ListeningStatsView()
@@ -119,6 +124,75 @@ struct ListeningHomeView: View {
         progressStore.last7DaysSentenceCounts().reduce(0) { $0 + $1.sentences }
     }
 
+    // MARK: - Tiếp tục học
+
+    private var continueLearningLessons: [LessonProgress] {
+        progressStore.recentUnfinishedLessons(limit: 5)
+    }
+
+    /// Dải card cuộn ngang các bài học dở dang gần đây nhất; bấm vào mở lại bài học.
+    @ViewBuilder
+    private var continueLearningSection: some View {
+        let lessons = continueLearningLessons
+        if !lessons.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Tiếp tục học")
+                    .font(.headline)
+                    .padding(.horizontal)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(lessons, id: \.lessonID) { record in
+                            NavigationLink(value: record) {
+                                continueLearningCard(record)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            .padding(.top, 12)
+        }
+    }
+
+    private func continueLearningCard(_ record: LessonProgress) -> some View {
+        let ratio = record.totalSentences > 0
+            ? min(1.0, Double(record.completedSentences) / Double(record.totalSentences))
+            : 0
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(record.lessonTitle ?? "Bài học #\(record.lessonID)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+
+            if let topic = record.topic {
+                Text(ListeningTopicCatalog.info(for: topic).displayName)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15))
+                    Capsule().fill(Color.accentColor)
+                        .frame(width: geo.size.width * ratio)
+                }
+            }
+            .frame(height: 4)
+
+            Text("\(record.completedSentences)/\(record.totalSentences) câu")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .frame(width: 190, height: 110, alignment: .topLeading)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+    }
+
     private var levelFilterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -149,10 +223,22 @@ struct ListeningHomeView: View {
 
     private func topicCard(_ topic: ListeningTopic) -> some View {
         let info = ListeningTopicCatalog.info(for: topic.topic)
+        let completedCount = progressStore.completedLessonCount(inTopic: topic.topic)
         return VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: info.systemImage)
-                .font(.title2)
-                .foregroundStyle(info.tint)
+            HStack(alignment: .top) {
+                Image(systemName: info.systemImage)
+                    .font(.title2)
+                    .foregroundStyle(info.tint)
+                Spacer()
+                if completedCount > 0 {
+                    Text("\(completedCount) bài ✓")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.green.opacity(0.15), in: Capsule())
+                        .foregroundStyle(.green)
+                }
+            }
             Text(info.displayName)
                 .font(.headline)
                 .foregroundStyle(.primary)

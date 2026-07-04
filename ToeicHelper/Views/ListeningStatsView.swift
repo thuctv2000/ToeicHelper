@@ -15,6 +15,7 @@ struct ListeningStatsView: View {
     private var streakBest: Int { remoteStats?.streakBest ?? progressStore.bestStreak }
     private var totalSentences: Int { remoteStats?.totalSentences ?? progressStore.totalSentencesAllTime }
     private var lessonsCompleted: Int { remoteStats?.lessonsCompleted ?? progressStore.lessonsCompletedCount }
+    private var totalMinutes: Int { (remoteStats?.totalSeconds ?? progressStore.totalSecondsAllTime) / 60 }
 
     private var last7Days: [(date: String, sentences: Int)] {
         if let remoteStats {
@@ -85,6 +86,7 @@ struct ListeningStatsView: View {
         HStack(spacing: 12) {
             statTile(value: "\(totalSentences)", label: "Câu đã chép", icon: "text.alignleft", color: .blue)
             statTile(value: "\(lessonsCompleted)", label: "Bài hoàn thành", icon: "checkmark.seal.fill", color: .green)
+            statTile(value: "\(totalMinutes)", label: "Phút đã học", icon: "clock.fill", color: .orange)
         }
     }
 

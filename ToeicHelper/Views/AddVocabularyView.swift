@@ -11,6 +11,7 @@ struct NotepadView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var savedMessage: String?
+    @State private var duplicateMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -106,6 +107,12 @@ struct NotepadView: View {
                             .font(.caption)
                     }
 
+                    if let duplicateMessage {
+                        Text(duplicateMessage)
+                            .foregroundStyle(.red)
+                            .font(.caption)
+                    }
+
                     Divider()
 
                     // Vietnamese input
@@ -121,6 +128,8 @@ struct NotepadView: View {
                     // Save button
                     HStack {
                         saveButton
+
+                        saveWithFlashcardButton
 
                         Button("Xoá") {
                             clearAll()
@@ -152,10 +161,19 @@ struct NotepadView: View {
         #endif
     }
 
+    private var saveWithFlashcardButton: some View {
+        Button("Lưu + Flashcard") {
+            saveWithFlashcard()
+        }
+        .buttonStyle(.bordered)
+        .disabled(english.isEmpty || vietnamese.isEmpty)
+    }
+
     private func lookup() {
         isLoading = true
         errorMessage = nil
         savedMessage = nil
+        duplicateMessage = nil
         let word = english.trimmingCharacters(in: .whitespaces)
 
         Task {
@@ -184,6 +202,7 @@ struct NotepadView: View {
     }
 
     private func save() {
+        guard !isDuplicate() else { return }
         let vocab = Vocabulary(
             english: english.trimmingCharacters(in: .whitespaces),
             vietnamese: vietnamese.trimmingCharacters(in: .whitespaces),
@@ -199,6 +218,52 @@ struct NotepadView: View {
         }
     }
 
+    private func saveWithFlashcard() {
+        guard !isDuplicate() else { return }
+        let trimmedEnglish = english.trimmingCharacters(in: .whitespaces)
+        let trimmedVietnamese = vietnamese.trimmingCharacters(in: .whitespaces)
+
+        let vocab = Vocabulary(
+            english: trimmedEnglish,
+            vietnamese: trimmedVietnamese,
+            phonetic: phonetic,
+            apiTranslation: apiTranslation
+        )
+        modelContext.insert(vocab)
+
+        let set = NotepadFlashcardHelper.findOrCreateStudySet(modelContext: modelContext)
+        let word = trimmedEnglish.lowercased()
+        if !set.cards.contains(where: { $0.english.lowercased() == word }) {
+            let card = FlashCard(english: trimmedEnglish, vietnamese: trimmedVietnamese, phonetic: phonetic)
+            modelContext.insert(card)
+            card.studySet = set
+        }
+        try? modelContext.save()
+
+        withAnimation {
+            savedMessage = "Đã lưu '\(english)' + Flashcard"
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            clearAll()
+        }
+    }
+
+    /// Kiểm tra trùng theo english (không phân biệt hoa/thường, đã trim). Nếu trùng thì hiển thị
+    /// thông báo và chặn lưu.
+    private func isDuplicate() -> Bool {
+        let word = english.trimmingCharacters(in: .whitespaces).lowercased()
+        let descriptor = FetchDescriptor<Vocabulary>()
+        let existing = (try? modelContext.fetch(descriptor)) ?? []
+        guard existing.contains(where: { $0.english.trimmingCharacters(in: .whitespaces).lowercased() == word }) else {
+            duplicateMessage = nil
+            return false
+        }
+        withAnimation {
+            duplicateMessage = "Đã có từ này"
+        }
+        return true
+    }
+
     private func clearAll() {
         english = ""
         vietnamese = ""
@@ -206,5 +271,30 @@ struct NotepadView: View {
         apiTranslation = ""
         errorMessage = nil
         savedMessage = nil
+        duplicateMessage = nil
+    }
+}
+
+// MARK: - Notepad -> Flashcard helper
+
+/// Tìm-hoặc-tạo bộ Flash Cards cho từ lưu từ Notepad — cùng mẫu với VocabFlashcardHelper
+/// (ListeningLessonDetailView.swift) nhưng viết riêng vì file đó thuộc phần khác.
+enum NotepadFlashcardHelper {
+    static let studySetName = "Từ Notepad"
+
+    static func findOrCreateStudySet(modelContext: ModelContext) -> StudySet {
+        let name = studySetName
+        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
+        if let existing = try? modelContext.fetch(descriptor).first {
+            return existing
+        }
+        let set = StudySet(
+            name: studySetName,
+            detail: "Từ vựng lưu từ Notepad",
+            iconName: "note.text",
+            ownerUserID: AuthService.shared.userID ?? ""
+        )
+        modelContext.insert(set)
+        return set
     }
 }

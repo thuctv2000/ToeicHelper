@@ -2,12 +2,19 @@ import Foundation
 import Combine
 
 /// Tiến độ đã lưu cho một bài nghe: số câu đã hoàn thành, tổng số câu, điểm tốt nhất đạt được.
-struct LessonProgress: Codable, Equatable {
+struct LessonProgress: Codable, Equatable, Hashable {
     var lessonID: Int
     var completedSentences: Int
     var totalSentences: Int
     var bestScore: Double
     var updatedAt: Date
+    // Metadata chỉ lưu cục bộ (không đẩy lên server) — optional để JSON cũ vẫn decode được.
+    var lessonTitle: String?
+    var topic: String?
+
+    var isFinished: Bool {
+        totalSentences > 0 && completedSentences >= totalSentences
+    }
 }
 
 /// Số liệu hoạt động trong một ngày: số câu đã chép chính tả + số giây đã nghe.
@@ -74,18 +81,20 @@ final class ProgressStore: ObservableObject {
         lessonProgress[lessonID]
     }
 
-    func recordSentenceCompleted(lessonID: Int, totalSentences: Int) {
+    func recordSentenceCompleted(lessonID: Int, totalSentences: Int, lessonTitle: String? = nil, topic: String? = nil) {
         var record = lessonProgress[lessonID] ?? LessonProgress(
             lessonID: lessonID, completedSentences: 0, totalSentences: totalSentences, bestScore: 0, updatedAt: .now
         )
         record.completedSentences = min(record.completedSentences + 1, totalSentences)
         record.totalSentences = totalSentences
         record.updatedAt = .now
+        if let lessonTitle { record.lessonTitle = lessonTitle }
+        if let topic { record.topic = topic }
         lessonProgress[lessonID] = record
         persist()
     }
 
-    func recordLessonFinished(lessonID: Int, totalSentences: Int, score: Double) {
+    func recordLessonFinished(lessonID: Int, totalSentences: Int, score: Double, lessonTitle: String? = nil, topic: String? = nil) {
         var record = lessonProgress[lessonID] ?? LessonProgress(
             lessonID: lessonID, completedSentences: totalSentences, totalSentences: totalSentences, bestScore: 0, updatedAt: .now
         )
@@ -93,10 +102,26 @@ final class ProgressStore: ObservableObject {
         record.totalSentences = totalSentences
         record.bestScore = max(record.bestScore, score)
         record.updatedAt = .now
+        if let lessonTitle { record.lessonTitle = lessonTitle }
+        if let topic { record.topic = topic }
         lessonProgress[lessonID] = record
         persist()
 
         Task { await pushLessonProgress(record) }
+    }
+
+    /// Tối đa `limit` bài học chưa hoàn thành, mới học gần đây nhất (có metadata để hiển thị).
+    func recentUnfinishedLessons(limit: Int = 5) -> [LessonProgress] {
+        lessonProgress.values
+            .filter { !$0.isFinished && $0.lessonTitle != nil }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    /// Số bài đã hoàn thành trong một chủ đề (chỉ tính record có lưu topic).
+    func completedLessonCount(inTopic topic: String) -> Int {
+        lessonProgress.values.filter { $0.topic == topic && $0.isFinished }.count
     }
 
     func recordActivity(sentences: Int, seconds: Int, date: Date = .now) {
@@ -240,7 +265,11 @@ final class ProgressStore: ObservableObject {
             )
             if let local = lessonProgress[entry.lessonID] {
                 if remoteDate > local.updatedAt {
-                    lessonProgress[entry.lessonID] = remoteRecord
+                    // Server không biết metadata cục bộ — giữ lại title/topic đã lưu.
+                    var merged = remoteRecord
+                    merged.lessonTitle = local.lessonTitle
+                    merged.topic = local.topic
+                    lessonProgress[entry.lessonID] = merged
                 }
             } else {
                 lessonProgress[entry.lessonID] = remoteRecord

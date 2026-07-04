@@ -3,13 +3,29 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Chiều học của phiên flashcard: mặt trước hiện tiếng Anh (mặc định) hay tiếng Việt.
+enum StudyDirection: String, CaseIterable {
+    case enToVi
+    case viToEn
+
+    var label: String {
+        switch self {
+        case .enToVi: return "Anh → Việt"
+        case .viToEn: return "Việt → Anh"
+        }
+    }
+}
+
 struct FlashCardView: View {
     let card: FlashCard
+    var direction: StudyDirection = .enToVi
     let onDifficulty: (ReviewDifficulty) -> Void
     let onMastered: () -> Void
 
     @State private var isFlipped = false
     @State private var dragOffset: CGSize = .zero
+
+    @AppStorage("flashcardAutoSpeak") private var autoSpeak = true
 
     var body: some View {
         ZStack {
@@ -28,30 +44,42 @@ struct FlashCardView: View {
         .animation(.easeInOut(duration: 0.4), value: isFlipped)
         .onTapGesture {
             isFlipped.toggle()
+            // Tự phát âm từ tiếng Anh khi lật sang mặt sau (áp dụng cả hai chiều học)
+            if isFlipped && autoSpeak {
+                SpeechService.shared.speak(card.english)
+            }
         }
     }
 
-    // MARK: - Front (English)
+    // MARK: - Front
     private var cardFront: some View {
         VStack(spacing: 16) {
             Spacer()
 
-            Text(card.english)
-                .font(.system(size: 32, weight: .bold))
-                .multilineTextAlignment(.center)
-
-            if !card.phonetic.isEmpty {
-                Text(card.phonetic)
-                    .font(.system(size: 18, design: .serif))
-                    .foregroundStyle(.purple)
-            }
-
-            if !card.example.isEmpty {
-                Text(card.example)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+            if direction == .enToVi {
+                Text(card.english)
+                    .font(.system(size: 32, weight: .bold))
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+
+                if !card.phonetic.isEmpty {
+                    Text(card.phonetic)
+                        .font(.system(size: 18, design: .serif))
+                        .foregroundStyle(.purple)
+                }
+
+                if !card.example.isEmpty {
+                    Text(card.example)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                }
+            } else {
+                // Chiều Việt → Anh: chỉ hiện nghĩa tiếng Việt để người học nhớ lại từ tiếng Anh
+                Text(card.vietnamese)
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(.blue)
+                    .multilineTextAlignment(.center)
             }
 
             Spacer()
@@ -66,30 +94,39 @@ struct FlashCardView: View {
         .background(cardBackground)
     }
 
-    // MARK: - Back (Vietnamese)
+    // MARK: - Back
     private var cardBack: some View {
         VStack(spacing: 14) {
             Spacer()
 
-            Text(card.vietnamese)
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.blue)
-                .multilineTextAlignment(.center)
+            if direction == .enToVi {
+                Text(card.vietnamese)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(.blue)
+                    .multilineTextAlignment(.center)
 
-            Divider().padding(.horizontal, 40)
+                Divider().padding(.horizontal, 40)
 
-            HStack(spacing: 8) {
-                Text(card.english)
+                HStack(spacing: 8) {
+                    Text(card.english)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                    speakerButton
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Text(card.english)
+                        .font(.system(size: 28, weight: .bold))
+                        .multilineTextAlignment(.center)
+                    speakerButton
+                }
+
+                Divider().padding(.horizontal, 40)
+
+                Text(card.vietnamese)
                     .font(.title3)
                     .foregroundStyle(.secondary)
-                Button {
-                    SpeechService.shared.speak(card.english)
-                } label: {
-                    Image(systemName: "speaker.wave.2.circle.fill")
-                        .font(.title3)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.blue)
+                    .multilineTextAlignment(.center)
             }
 
             if !card.phonetic.isEmpty {
@@ -148,6 +185,17 @@ struct FlashCardView: View {
                 swipeBadge("Dễ", color: .green)
             }
         }
+    }
+
+    private var speakerButton: some View {
+        Button {
+            SpeechService.shared.speak(card.english)
+        } label: {
+            Image(systemName: "speaker.wave.2.circle.fill")
+                .font(.title3)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.blue)
     }
 
     private func difficultyButton(_ title: String, _ difficulty: ReviewDifficulty, color: Color) -> some View {

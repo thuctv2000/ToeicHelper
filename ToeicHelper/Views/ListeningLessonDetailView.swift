@@ -98,6 +98,7 @@ private struct ListenModeView: View {
     @State private var shadowingTask: Task<Void, Never>?
     @State private var isDraggingSlider = false
     @State private var sliderValue: Double = 0
+    @State private var sessionStart: Date?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -129,6 +130,7 @@ private struct ListenModeView: View {
             #endif
         }
         .onAppear {
+            sessionStart = .now
             player.nowPlayingTitle = detail.title
             if UserDefaults.standard.bool(forKey: "listeningAutoPlay"), player.currentURLString == nil {
                 playingSentencePosition = nil
@@ -138,6 +140,14 @@ private struct ListenModeView: View {
         .onDisappear {
             shadowingTask?.cancel()
             player.stop()
+            // Ghi thời gian ở chế độ Nghe (0 câu), có trần chống giá trị bất thường.
+            if let start = sessionStart {
+                sessionStart = nil
+                let seconds = min(max(Int(Date.now.timeIntervalSince(start)), 0), 2 * 60 * 60)
+                if seconds > 0 {
+                    ProgressStore.shared.recordActivity(sentences: 0, seconds: seconds)
+                }
+            }
         }
         .onChange(of: loopSentence) { _, newValue in
             player.loopEnabled = newValue
@@ -503,7 +513,11 @@ private struct DictationModeView: View {
     @State private var states: [DictationSentenceState]
     @State private var finishRecorded = false
     @State private var autoAdvanceTask: Task<Void, Never>?
+    @State private var sessionStart: Date?
     @FocusState private var inputFocused: Bool
+
+    /// Trần thời gian ghi nhận cho một phiên học (chống giá trị bất thường, vd để app mở qua đêm).
+    private static let maxSessionSeconds = 2 * 60 * 60
 
     private var sentences: [ListeningSentence] { detail.sentences }
     private var currentSentence: ListeningSentence? {
@@ -573,11 +587,28 @@ private struct DictationModeView: View {
                     .frame(maxHeight: .infinity)
             }
         }
-        .onAppear { playCurrent() }
+        .onAppear {
+            sessionStart = .now
+            playCurrent()
+        }
         .onDisappear {
             autoAdvanceTask?.cancel()
             player.stop()
+            // Chốt thời gian học còn lại của phiên (nếu bài đã xong thì chỉ tính phần sau khi xong).
+            flushStudyTime()
         }
+    }
+
+    /// Ghi nhận thời gian học thực tế kể từ `sessionStart` (kèm số câu nếu có) rồi reset mốc,
+    /// đảm bảo không đếm trùng giữa lúc hoàn thành bài và lúc rời màn hình.
+    private func flushStudyTime(sentences: Int = 0) {
+        var seconds = 0
+        if let start = sessionStart {
+            seconds = min(max(Int(Date.now.timeIntervalSince(start)), 0), Self.maxSessionSeconds)
+            sessionStart = nil
+        }
+        guard sentences > 0 || seconds > 0 else { return }
+        ProgressStore.shared.recordActivity(sentences: sentences, seconds: seconds)
     }
 
     private var progressHeader: some View {
@@ -784,7 +815,12 @@ private struct DictationModeView: View {
 
         let isFullyCorrect = scored.correctCount == scored.totalCount && scored.totalCount > 0
         if isFullyCorrect {
-            ProgressStore.shared.recordSentenceCompleted(lessonID: detail.id, totalSentences: sentences.count)
+            ProgressStore.shared.recordSentenceCompleted(
+                lessonID: detail.id,
+                totalSentences: sentences.count,
+                lessonTitle: detail.title,
+                topic: detail.topic
+            )
         }
         playFeedbackHaptic(success: isFullyCorrect)
         checkLessonFinished()
@@ -850,8 +886,17 @@ private struct DictationModeView: View {
         guard !finishRecorded, currentIndex == sentences.count - 1, states[currentIndex].results != nil else { return }
         finishRecorded = true
         let scorePercent = attemptedTotal > 0 ? (Double(correctTotal) / Double(attemptedTotal)) * 100 : 0
-        ProgressStore.shared.recordLessonFinished(lessonID: detail.id, totalSentences: sentences.count, score: scorePercent)
-        ProgressStore.shared.recordActivity(sentences: sentences.count, seconds: 0)
+        ProgressStore.shared.recordLessonFinished(
+            lessonID: detail.id,
+            totalSentences: sentences.count,
+            score: scorePercent,
+            lessonTitle: detail.title,
+            topic: detail.topic
+        )
+        // Ghi số câu + thời gian học thực tế; mở lại mốc để phần thời gian sau khi hoàn thành
+        // vẫn được tính khi rời màn hình mà không bị đếm trùng.
+        flushStudyTime(sentences: sentences.count)
+        sessionStart = .now
         Task { await ProgressStore.shared.syncNow() }
     }
 }
