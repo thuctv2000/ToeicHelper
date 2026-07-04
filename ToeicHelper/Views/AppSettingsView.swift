@@ -70,6 +70,7 @@ struct AppSettingsView: View {
             appearanceSection
             aboutSection
         }
+        .readableWidth()
         .navigationTitle("Cài đặt chung")
         .onAppear { refreshCacheSizes() }
         .alert("Xoá cache audio?", isPresented: $showingClearAudioAlert) {

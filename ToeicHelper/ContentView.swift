@@ -116,32 +116,56 @@ struct ContentView: View {
         )
     }
 
-    // MARK: - macOS Layout (3 panels)
+    // MARK: - macOS Layout (NavigationSplitView: sidebar + detail)
     #if os(macOS)
-    @State private var macTab: Int = 0
-
     private var macOSLayout: some View {
-        HSplitView {
-            NotepadView()
-                .frame(minWidth: 260, idealWidth: 300)
+        NavigationSplitView {
+            List(selection: $router.selectedTab) {
+                Label("Notepad", systemImage: "note.text")
+                    .tag(AppTab.notepad)
+                Label("Từ vựng", systemImage: "book.fill")
+                    .tag(AppTab.vocabulary)
+                Label("Flash Cards", systemImage: "rectangle.on.rectangle.angled")
+                    .tag(AppTab.flashCards)
+                Label("Nghe", systemImage: "headphones")
+                    .tag(AppTab.listening)
+                Label("Tài khoản", systemImage: "person.crop.circle")
+                    .tag(AppTab.account)
+            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+        } detail: {
+            macDetailView
+                .navigationSplitViewColumnWidth(min: 500, ideal: 700)
+        }
+        .frame(minWidth: 900, minHeight: 560)
+    }
 
-            vocabularyListView
-                .frame(minWidth: 350)
-
+    /// `AccountView` đã tự bọc `NavigationStack` bên trong; các mục khác cần bọc riêng ở đây
+    /// vì chúng được viết cho môi trường đã có sẵn `NavigationStack` (như tab iOS).
+    @ViewBuilder
+    private var macDetailView: some View {
+        switch router.selectedTab {
+        case .notepad:
+            NavigationStack {
+                NotepadView()
+                    .navigationTitle("Notepad")
+            }
+        case .vocabulary:
+            NavigationStack {
+                vocabularyListView
+                    .navigationTitle("Từ vựng")
+            }
+        case .flashCards:
             NavigationStack {
                 StudySetListView(userID: userID)
             }
-            .frame(minWidth: 400, idealWidth: 450)
-
+        case .listening:
             NavigationStack {
                 ListeningHomeView()
             }
-            .frame(minWidth: 400, idealWidth: 450)
-
+        case .account:
             AccountView(auth: auth)
-                .frame(minWidth: 300, idealWidth: 340)
         }
-        .frame(minWidth: 1050, minHeight: 500)
     }
     #endif
 
@@ -190,6 +214,20 @@ struct ContentView: View {
                     Label("Tài khoản", systemImage: "person.crop.circle")
                 }
                 .tag(AppTab.account)
+        }
+        .modifier(SidebarAdaptableTabViewModifier())
+    }
+    #endif
+
+    // MARK: - iOS 18+ sidebar-adaptable tab bar (iPad hiện sidebar/top bar, iPhone giữ tab bar dưới)
+    #if os(iOS)
+    private struct SidebarAdaptableTabViewModifier: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(iOS 18.0, *) {
+                content.tabViewStyle(.sidebarAdaptable)
+            } else {
+                content
+            }
         }
     }
     #endif

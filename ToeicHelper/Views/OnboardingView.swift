@@ -44,17 +44,20 @@ struct OnboardingView: View {
                 ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
                     pageView(page)
                         .tag(index)
+                        .readableWidth()
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             #else
             pageView(pages[pageIndex])
                 .frame(maxHeight: .infinity)
+                .readableWidth()
             #endif
 
             actionButton
                 .padding(.horizontal, 32)
                 .padding(.bottom, 24)
+                .readableWidth()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)

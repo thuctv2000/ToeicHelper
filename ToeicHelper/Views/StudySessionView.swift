@@ -48,6 +48,7 @@ struct StudySessionView: View {
                 )
                 .id(cardID)
                 .padding()
+                .readableWidth()
                 .frame(maxHeight: .infinity)
             }
         }

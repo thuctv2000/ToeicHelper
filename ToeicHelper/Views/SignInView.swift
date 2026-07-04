@@ -82,6 +82,7 @@ struct SignInView: View {
 
                 Spacer()
             }
+            .readableWidth()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Đóng") { dismiss() }

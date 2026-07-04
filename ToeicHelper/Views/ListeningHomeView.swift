@@ -9,7 +9,7 @@ struct ListeningHomeView: View {
     @State private var showStats = false
     @State private var showPracticeTest = false
 
-    private let columns = [GridItem(.adaptive(minimum: 160), spacing: 12)]
+    private let columns = [GridItem(.adaptive(minimum: 160, maximum: 220), spacing: 12)]
 
     var body: some View {
         Group {

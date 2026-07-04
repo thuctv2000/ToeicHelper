@@ -145,6 +145,7 @@ struct NotepadView: View {
                     }
                 }
                 .padding()
+                .readableWidth()
             }
         }
         .background(.background)

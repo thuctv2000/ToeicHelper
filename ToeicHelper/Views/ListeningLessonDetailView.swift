@@ -104,11 +104,13 @@ private struct ListenModeView: View {
         VStack(spacing: 0) {
             fullAudioBar
                 .padding()
+                .readableWidth()
             Divider()
 
             controlsBar
                 .padding(.horizontal)
                 .padding(.top, 8)
+                .readableWidth()
 
             List {
                 Section {
@@ -225,6 +227,8 @@ private struct ListenModeView: View {
                         .font(.system(size: 40))
                 }
                 .buttonStyle(.plain)
+                // Chỉ ở chế độ Nghe (không có TextField), an toàn để dùng Space làm phím tắt phát/dừng.
+                .keyboardShortcut(.space, modifiers: [])
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shadowingEnabled ? "Đang shadowing" : "Nghe toàn bài")
@@ -581,6 +585,7 @@ private struct DictationModeView: View {
                         }
                     }
                     .padding()
+                    .readableWidth()
                 }
             } else {
                 ContentUnavailableView("Bài học không có câu nào", systemImage: "text.badge.xmark")
