@@ -7,6 +7,7 @@ import UIKit
 enum ListeningDetailMode: String, CaseIterable {
     case listen = "Nghe"
     case dictation = "Chép chính tả"
+    case shadowing = "Shadowing"
 }
 
 /// Chi tiết một bài nghe: chế độ Nghe (phát toàn bài / từng câu, có transcript) và
@@ -54,8 +55,19 @@ struct ListeningLessonDetailView: View {
                 ListenModeView(detail: detail)
             case .dictation:
                 DictationModeView(detail: detail)
+            case .shadowing:
+                shadowingPlaceholder
             }
         }
+    }
+
+    private var shadowingPlaceholder: some View {
+        ContentUnavailableView {
+            Label("Shadowing", systemImage: "waveform.badge.mic")
+        } description: {
+            Text("Shadowing sẽ có ở bản cập nhật này")
+        }
+        .frame(maxHeight: .infinity)
     }
 
     private var emptyView: some View {
@@ -94,8 +106,6 @@ private struct ListenModeView: View {
     @State private var showTranscript = true
     @State private var playingSentencePosition: Int?
     @State private var loopSentence = false
-    @State private var shadowingEnabled = false
-    @State private var shadowingTask: Task<Void, Never>?
     @State private var isDraggingSlider = false
     @State private var sliderValue: Double = 0
     @State private var sessionStart: Date?
@@ -140,7 +150,6 @@ private struct ListenModeView: View {
             }
         }
         .onDisappear {
-            shadowingTask?.cancel()
             player.stop()
             // Ghi thời gian ở chế độ Nghe (0 câu), có trần chống giá trị bất thường.
             if let start = sessionStart {
@@ -167,15 +176,6 @@ private struct ListenModeView: View {
                 Toggle("Lặp câu", isOn: $loopSentence)
                     .toggleStyle(.switch)
                 Spacer()
-                Toggle("Shadowing", isOn: $shadowingEnabled)
-                    .toggleStyle(.switch)
-                    .onChange(of: shadowingEnabled) { _, newValue in
-                        if newValue {
-                            startShadowing()
-                        } else {
-                            stopShadowing()
-                        }
-                    }
             }
         }
     }
@@ -209,14 +209,7 @@ private struct ListenModeView: View {
         VStack(spacing: 8) {
             HStack(spacing: 16) {
                 Button {
-                    if shadowingEnabled {
-                        // Trong chế độ shadowing, nút này điều khiển tạm dừng/tiếp tục chuỗi phát.
-                        if player.isPlaying {
-                            player.pause()
-                        } else {
-                            player.togglePlayPause()
-                        }
-                    } else if isPlayingFullAudio {
+                    if isPlayingFullAudio {
                         player.togglePlayPause()
                     } else {
                         playingSentencePosition = nil
@@ -231,7 +224,7 @@ private struct ListenModeView: View {
                 .keyboardShortcut(.space, modifiers: [])
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(shadowingEnabled ? "Đang shadowing" : "Nghe toàn bài")
+                    Text("Nghe toàn bài")
                         .font(.subheadline.weight(.semibold))
                     Text(detail.contentType.label)
                         .font(.caption)
@@ -240,12 +233,12 @@ private struct ListenModeView: View {
                 Spacer()
             }
 
-            if isPlayingFullAudio, !shadowingEnabled {
+            if isPlayingFullAudio {
                 seekBar
             }
         }
         .padding(12)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .cardBackground()
     }
 
     private var seekBar: some View {
@@ -304,7 +297,6 @@ private struct ListenModeView: View {
     private func sentenceRow(_ sentence: ListeningSentence) -> some View {
         let isPlayingThis = player.isPlaying && playingSentencePosition == sentence.position
         return Button {
-            guard !shadowingEnabled else { return }
             playingSentencePosition = sentence.position
             player.loopEnabled = loopSentence
             player.play(urlString: sentence.audioURL) {
@@ -339,11 +331,6 @@ private struct ListenModeView: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, 4)
-        .listRowBackground(
-            playingSentencePosition == sentence.position && shadowingEnabled
-                ? Color.accentColor.opacity(0.15)
-                : Color.clear
-        )
     }
 
     private func speakerLabel(_ speaker: ListeningSpeaker) -> String {
@@ -382,42 +369,6 @@ private struct ListenModeView: View {
         .foregroundStyle(.tint)
     }
 
-    // MARK: - Shadowing
-
-    private func startShadowing() {
-        shadowingTask?.cancel()
-        loopSentence = false
-        player.loopEnabled = false
-        shadowingTask = Task {
-            for sentence in detail.sentences {
-                if Task.isCancelled { return }
-                playingSentencePosition = sentence.position
-                await playAndWait(sentence)
-                if Task.isCancelled { return }
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-            }
-            if !Task.isCancelled {
-                shadowingEnabled = false
-                playingSentencePosition = nil
-            }
-        }
-    }
-
-    private func stopShadowing() {
-        shadowingTask?.cancel()
-        shadowingTask = nil
-        player.stop()
-        playingSentencePosition = nil
-    }
-
-    /// Phát một câu và chờ tới khi phát xong (dùng continuation qua onFinished callback).
-    private func playAndWait(_ sentence: ListeningSentence) async {
-        await withCheckedContinuation { continuation in
-            player.play(urlString: sentence.audioURL) {
-                continuation.resume()
-            }
-        }
-    }
 }
 
 // MARK: - Vocab -> Flashcard sharing helpers
@@ -564,7 +515,7 @@ private struct DictationModeView: View {
                                 .font(.body)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding()
-                                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                                .background(.orange.opacity(0.12), in: .rect(cornerRadius: 10, style: .continuous))
                         }
 
                         TextField("Gõ những gì bạn nghe được...", text: $userInput, axis: .vertical)
@@ -626,15 +577,9 @@ private struct DictationModeView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.green)
             }
-            GeometryReader { geo in
-                let progress = sentences.isEmpty ? 0 : CGFloat(currentIndex) / CGFloat(sentences.count)
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(Color.secondary.opacity(0.15))
-                    Rectangle().fill(Color.accentColor)
-                        .frame(width: geo.size.width * progress)
-                }
-            }
-            .frame(height: 4)
+            let progress = sentences.isEmpty ? 0 : Double(currentIndex) / Double(sentences.count)
+            ProgressView(value: progress)
+                .tint(.accentColor)
         }
     }
 
@@ -651,9 +596,7 @@ private struct DictationModeView: View {
             if detail.contentType == .conversation, let speaker = detail.speaker(for: sentence.speakerTag) {
                 Text(speaker.tag)
                     .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.secondary.opacity(0.15), in: Capsule())
+                    .foregroundStyle(.secondary)
             }
             Spacer()
 
@@ -734,7 +677,7 @@ private struct DictationModeView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .cardBackground(cornerRadius: 10)
     }
 
     private var actionButtons: some View {
