@@ -107,6 +107,32 @@ final class ShadowingEngine: ObservableObject {
         speech.stop()
     }
 
+    // MARK: - Trạng thái hiển thị cho UI
+
+    /// Tổng số câu trong phiên hiện tại (theo `positions` truyền vào init).
+    var totalCount: Int { positions.count }
+
+    /// Vị trí (1-based) của câu đang xử lý trong danh sách `positions`; 0 nếu không có câu nào đang chạy.
+    var currentPositionIndex: Int {
+        guard let position = currentPhasePosition, let idx = positions.firstIndex(of: position) else { return 0 }
+        return idx + 1
+    }
+
+    /// Câu đang được xử lý ở phase hiện tại (listening/recording/scoring/review), nil nếu idle/finished.
+    var currentSentence: ListeningSentence? {
+        guard let position = currentPhasePosition else { return nil }
+        return sentence(at: position)
+    }
+
+    private var currentPhasePosition: Int? {
+        switch phase {
+        case .listening(let position), .recording(let position), .scoring(let position), .review(let position):
+            return position
+        case .idle, .finished:
+            return nil
+        }
+    }
+
     /// Huỷ toàn bộ phiên đang chạy, dừng phát/ghi âm, đưa về idle.
     func cancelSession() {
         sessionTask?.cancel()

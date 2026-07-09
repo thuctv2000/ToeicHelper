@@ -56,18 +56,9 @@ struct ListeningLessonDetailView: View {
             case .dictation:
                 DictationModeView(detail: detail)
             case .shadowing:
-                shadowingPlaceholder
+                ShadowingModeView(detail: detail)
             }
         }
-    }
-
-    private var shadowingPlaceholder: some View {
-        ContentUnavailableView {
-            Label("Shadowing", systemImage: "waveform.badge.mic")
-        } description: {
-            Text("Shadowing sẽ có ở bản cập nhật này")
-        }
-        .frame(maxHeight: .infinity)
     }
 
     private var emptyView: some View {
