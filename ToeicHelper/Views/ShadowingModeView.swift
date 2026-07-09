@@ -85,11 +85,12 @@ private struct ShadowingSessionView: View {
         self.resultsStore = resultsStore
         self._autoAdvance = autoAdvance
         self.onRestart = onRestart
+        let scorer: PronunciationScoring = EntitlementStore.shared.isPremium ? AzurePronunciationScorer() : LocalMatchScorer()
         _engine = StateObject(wrappedValue: ShadowingEngine(
             detail: detail,
             player: player,
             speech: speech,
-            scorer: LocalMatchScorer(),
+            scorer: scorer,
             resultsStore: resultsStore,
             positions: positions
         ))
@@ -327,13 +328,20 @@ private struct ShadowingSessionView: View {
     private var reviewBlock: some View {
         VStack(alignment: .leading, spacing: 14) {
             if case .review(let position) = engine.phase, let result = resultsStore.result(for: position) {
+                let isAzureResult = result.assessment.wordScores.contains { $0.accuracy != nil }
+
                 VStack(spacing: 4) {
                     Text("\(Int((result.assessment.score * 100).rounded()))%")
                         .font(.system(size: 40, weight: .bold, design: .rounded))
                         .foregroundStyle(result.assessment.score >= 0.6 ? .green : .orange)
-                    Text("Độ khớp")
+                    Text(isAzureResult ? "Điểm phát âm" : "Độ khớp")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if let fluency = result.assessment.fluencyScore {
+                        Text("Trôi chảy: \(Int(fluency.rounded()))%")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity)
 
@@ -367,7 +375,7 @@ private struct ShadowingSessionView: View {
                     FlowLayout(spacing: 6) {
                         ForEach(Array(result.assessment.wordScores.enumerated()), id: \.offset) { _, wordScore in
                             Text(wordScore.word)
-                                .foregroundStyle(wordScore.matched ? Color.primary : Color.red)
+                                .foregroundStyle(wordColor(for: wordScore))
                         }
                     }
                 }
@@ -415,6 +423,17 @@ private struct ShadowingSessionView: View {
         }
         .padding()
         .cardBackground()
+    }
+
+    /// Kết quả Azure (accuracy != nil) tô theo ngưỡng độ chính xác; kết quả local (accuracy nil)
+    /// giữ nguyên style matched/đỏ.
+    private func wordColor(for wordScore: PronunciationWordScore) -> Color {
+        guard let accuracy = wordScore.accuracy else {
+            return wordScore.matched ? Color.primary : Color.red
+        }
+        if accuracy >= 80 { return .green }
+        if accuracy >= 60 { return .orange }
+        return .red
     }
 
     private var hasRecording: Bool {
