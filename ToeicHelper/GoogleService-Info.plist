@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>838982995746-8sdlil4dl60cgokpiuphndtgp8ror6t2.apps.googleusercontent.com</string>
+	<string>838982995746-42f9f4qvdhve0e6tpkq51o0m85d387j2.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.838982995746-8sdlil4dl60cgokpiuphndtgp8ror6t2</string>
+	<string>com.googleusercontent.apps.838982995746-42f9f4qvdhve0e6tpkq51o0m85d387j2</string>
 	<key>API_KEY</key>
 	<string>AIzaSyAs23wEsYY09lfN4ORFVeQS02wVZsJ1e0I</string>
 	<key>GCM_SENDER_ID</key>
@@ -13,7 +13,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.lazypanda.ToeicHelper</string>
+	<string>com.lazypanda.toeichelper</string>
 	<key>PROJECT_ID</key>
 	<string>toeic-helper</string>
 	<key>STORAGE_BUCKET</key>
@@ -29,6 +29,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:838982995746:ios:daca5531a565c2c5e19f7b</string>
+	<string>1:838982995746:ios:20a863fbb2f619c4e19f7b</string>
 </dict>
 </plist>
