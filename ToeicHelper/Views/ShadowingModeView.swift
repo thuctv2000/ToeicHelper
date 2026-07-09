@@ -67,6 +67,8 @@ private struct ShadowingSessionView: View {
     @AppStorage("shadowingShowTranscript") private var showTranscript = true
     @State private var isRequestingPermission = false
     @State private var showEndConfirm = false
+    @ObservedObject private var entitlementStore = EntitlementStore.shared
+    @State private var showPaywall = false
 
     init(
         detail: ListeningLessonDetail,
@@ -103,6 +105,9 @@ private struct ShadowingSessionView: View {
                 }
             }
             .onDisappear { engine.cancelSession() }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView()
+            }
     }
 
     @ViewBuilder
@@ -331,6 +336,29 @@ private struct ShadowingSessionView: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
+
+                if !entitlementStore.isPremium {
+                    Button {
+                        showPaywall = true
+                    } label: {
+                        HStack {
+                            Label("Chấm phát âm chi tiết", systemImage: "waveform.badge.mic")
+                                .font(.caption)
+                            Spacer()
+                            Text("Premium")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(.tint.opacity(0.15), in: .capsule)
+                                .foregroundStyle(.tint)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Kết quả")
