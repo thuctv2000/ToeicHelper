@@ -38,13 +38,17 @@ final class ShadowingEngine: ObservableObject {
         speech: SpeechRecognitionService,
         scorer: PronunciationScoring,
         resultsStore: ShadowingResultsStore,
-        positions: [Int]? = nil
+        positions: [Int]? = nil,
+        autoAdvance: Bool = false
     ) {
         self.detail = detail
         self.player = player
         self.speech = speech
         self.scorer = scorer
         self.resultsStore = resultsStore
+        // Seed ngay trong init (chưa có observer nào) để view không phải gán @Published
+        // trong onAppear — gán trong vòng cập nhật view gây warning "Publishing changes...".
+        self.autoAdvance = autoAdvance
         if let positions {
             let sentencePositions = Set(detail.sentences.map { $0.position })
             self.positions = positions.filter { sentencePositions.contains($0) }.sorted()

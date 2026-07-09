@@ -92,13 +92,13 @@ private struct ShadowingSessionView: View {
             speech: speech,
             scorer: scorer,
             resultsStore: resultsStore,
-            positions: positions
+            positions: positions,
+            autoAdvance: autoAdvance.wrappedValue
         ))
     }
 
     var body: some View {
         content
-            .onAppear { engine.autoAdvance = autoAdvance }
             .onChange(of: autoAdvance) { _, newValue in engine.autoAdvance = newValue }
             .onChange(of: engine.phase) { _, newPhase in
                 if case .review(let position) = newPhase, let result = resultsStore.result(for: position) {
