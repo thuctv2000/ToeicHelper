@@ -543,6 +543,20 @@ private struct DictationModeView: View {
                     .frame(maxHeight: .infinity)
             }
         }
+        #if os(iOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Button {
+                    playCurrent()
+                } label: {
+                    Label("Nghe lại", systemImage: "arrow.counterclockwise.circle")
+                }
+                Spacer()
+                Button("Kiểm tra") { submit() }
+                    .disabled(userInput.trimmingCharacters(in: .whitespaces).isEmpty || states[currentIndex].results != nil)
+            }
+        }
+        #endif
         .onAppear {
             sessionStart = .now
             playCurrent()
@@ -578,7 +592,8 @@ private struct DictationModeView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.green)
             }
-            let progress = sentences.isEmpty ? 0 : Double(currentIndex) / Double(sentences.count)
+            // Tiến trình theo số câu đã có kết quả / tổng số câu, để làm xong câu cuối là 100%.
+            let progress = sentences.isEmpty ? 0 : Double(attemptedTotal) / Double(sentences.count)
             ProgressView(value: progress)
                 .tint(.accentColor)
         }
@@ -663,10 +678,13 @@ private struct DictationModeView: View {
     private func hintText(for sentence: ListeningSentence, level: Int) -> String {
         let words = DictationScorer.words(from: sentence.textDisplay)
         return words.map { word in
-            guard level >= 2, let first = word.first else {
-                return String(repeating: "_", count: max(word.count, 1))
+            // Chỉ đếm ký tự chữ/số làm gạch dưới, bỏ dấu câu (vd "world!" -> 5 gạch, không phải 6).
+            let core = word.filter { $0.isLetter || $0.isNumber }
+            let count = max(core.count, 1)
+            guard level >= 2, let first = core.first else {
+                return String(repeating: "_", count: count)
             }
-            let rest = String(repeating: "_", count: max(word.count - 1, 0))
+            let rest = String(repeating: "_", count: max(count - 1, 0))
             return "\(first)\(rest)"
         }.joined(separator: " ")
     }
@@ -894,7 +912,8 @@ private struct DictationModeView: View {
 
     /// Khi người dùng đã có kết quả cho câu cuối cùng, ghi nhận điểm hoàn thành bài học.
     private func checkLessonFinished() {
-        guard !finishRecorded, currentIndex == sentences.count - 1, states[currentIndex].results != nil else { return }
+        // Bắn khi TẤT CẢ câu đã có kết quả, bất kể đang đứng ở câu nào.
+        guard !finishRecorded, sentences.count > 0, attemptedTotal == sentences.count else { return }
         finishRecorded = true
         let scorePercent = attemptedTotal > 0 ? (Double(correctTotal) / Double(attemptedTotal)) * 100 : 0
         ProgressStore.shared.recordLessonFinished(
