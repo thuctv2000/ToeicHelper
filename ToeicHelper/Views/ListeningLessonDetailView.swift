@@ -575,7 +575,7 @@ private struct DictationModeView: View {
     }
 
     private func playbackControls(_ sentence: ListeningSentence) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             Button {
                 player.play(urlString: sentence.audioURL)
             } label: {
@@ -584,12 +584,26 @@ private struct DictationModeView: View {
             }
             .buttonStyle(.plain)
 
+            Menu {
+                Picker("Tốc độ phát", selection: $player.playbackRate) {
+                    Text("0.5×").tag(Float(0.5))
+                    Text("0.65×").tag(Float(0.65))
+                    Text("0.8×").tag(Float(0.8))
+                    Text("1×").tag(Float(1.0))
+                }
+            } label: {
+                Label(rateLabel, systemImage: "speedometer")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+
+            Spacer()
+
             if detail.contentType == .conversation, let speaker = detail.speaker(for: sentence.speakerTag) {
                 Text(speaker.tag)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            Spacer()
 
             Button {
                 cycleHint()
@@ -598,6 +612,16 @@ private struct DictationModeView: View {
                     .font(.caption)
             }
             .buttonStyle(.bordered)
+        }
+    }
+
+    /// Nhãn hiển thị cho tốc độ phát hiện tại.
+    private var rateLabel: String {
+        switch player.playbackRate {
+        case 0.5: return "0.5×"
+        case 0.65: return "0.65×"
+        case 0.8: return "0.8×"
+        default: return "1×"
         }
     }
 
