@@ -454,9 +454,11 @@ private struct DictationModeView: View {
 
     @Environment(\.modelContext) private var modelContext
     @StateObject private var player = ListeningAudioPlayer()
+    @StateObject private var resultsStore: DictationResultsStore
     @State private var currentIndex = 0
     @State private var userInput = ""
     @State private var states: [DictationSentenceState]
+    @State private var didRestore = false
     @State private var finishRecorded = false
     @State private var autoAdvanceTask: Task<Void, Never>?
     @State private var repeatTask: Task<Void, Never>?
@@ -483,6 +485,7 @@ private struct DictationModeView: View {
     init(detail: ListeningLessonDetail) {
         self.detail = detail
         _states = State(initialValue: Array(repeating: DictationSentenceState(), count: detail.sentences.count))
+        _resultsStore = StateObject(wrappedValue: DictationResultsStore(lessonID: detail.id))
     }
 
     /// Tổng số câu đúng hoàn toàn / tổng số câu đã thử, tính lại từ mảng trạng thái (tránh đếm trùng).
@@ -559,6 +562,7 @@ private struct DictationModeView: View {
         #endif
         .onAppear {
             sessionStart = .now
+            restoreFromStore()
             playCurrent()
         }
         .onDisappear {
@@ -798,6 +802,26 @@ private struct DictationModeView: View {
 
     // MARK: - Actions
 
+    /// Khôi phục input + kết quả đã chấm từ store (một lần khi vào màn hình). Kết quả từng câu
+    /// được tính lại từ `userInput` đã lưu để dựng lại phần đối chiếu đáp án.
+    private func restoreFromStore() {
+        guard !didRestore else { return }
+        didRestore = true
+        for index in sentences.indices {
+            guard let rec = resultsStore.result(for: index) else { continue }
+            states[index].userInput = rec.userInput
+            states[index].revealed = rec.revealed
+            let scored = DictationScorer.scoreWithUserSide(userInput: rec.userInput, expected: sentences[index].textDisplay)
+            states[index].results = scored.results
+            states[index].userResults = scored.userResults
+        }
+        userInput = states[currentIndex].userInput
+        // Nếu khôi phục thấy bài đã hoàn tất trước đó thì không ghi nhận lại điểm hoàn thành.
+        if sentences.count > 0, attemptedTotal == sentences.count {
+            finishRecorded = true
+        }
+    }
+
     private func playCurrent() {
         guard let sentence = currentSentence else { return }
         // Bắt đầu một chu kỳ phát mới: vô hiệu hoá mọi callback/loop cũ bằng token thế hệ.
@@ -841,6 +865,13 @@ private struct DictationModeView: View {
         states[currentIndex].userResults = scored.userResults
         states[currentIndex].userInput = userInput
         inputFocused = false
+        resultsStore.upsert(
+            position: currentIndex,
+            userInput: userInput,
+            correctCount: scored.correctCount,
+            totalCount: scored.totalCount,
+            revealed: states[currentIndex].revealed
+        )
 
         let isFullyCorrect = scored.correctCount == scored.totalCount && scored.totalCount > 0
         if isFullyCorrect {
@@ -867,6 +898,15 @@ private struct DictationModeView: View {
             states[currentIndex].userResults = scored.userResults
             states[currentIndex].userInput = userInput
         }
+        let results = states[currentIndex].results ?? []
+        let correct = results.reduce(0) { if case .correct = $1 { return $0 + 1 } else { return $0 } }
+        resultsStore.upsert(
+            position: currentIndex,
+            userInput: states[currentIndex].userInput,
+            correctCount: correct,
+            totalCount: results.count,
+            revealed: true
+        )
         checkLessonFinished()
     }
 
