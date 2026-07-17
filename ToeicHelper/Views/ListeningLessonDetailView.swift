@@ -537,6 +537,10 @@ private struct DictationModeView: View {
                         if !detail.vocab.isEmpty {
                             vocabSection
                         }
+
+                        if allAnswered {
+                            summaryCard
+                        }
                     }
                     .padding()
                     .readableWidth()
@@ -798,6 +802,116 @@ private struct DictationModeView: View {
             }
         }
         .padding(.top, 8)
+    }
+
+    // MARK: - Tổng kết
+
+    /// Đã có kết quả cho toàn bộ câu trong bài.
+    private var allAnswered: Bool {
+        sentences.count > 0 && attemptedTotal == sentences.count
+    }
+
+    /// Các câu chưa đúng 100% (đã có kết quả nhưng còn từ sai).
+    private var incorrectIndices: [Int] {
+        sentences.indices.filter { index in
+            guard let results = states[index].results, !results.isEmpty else { return false }
+            return results.contains { if case .wrong = $0 { return true } else { return false } }
+        }
+    }
+
+    /// Phần trăm đúng của một câu đã có kết quả.
+    private func percent(for index: Int) -> Int {
+        guard let results = states[index].results, !results.isEmpty else { return 0 }
+        let correct = results.reduce(0) { if case .correct = $1 { return $0 + 1 } else { return $0 } }
+        return Int((Double(correct) / Double(results.count) * 100).rounded())
+    }
+
+    private var totalPercent: Int {
+        sentences.isEmpty ? 0 : Int((Double(correctTotal) / Double(sentences.count) * 100).rounded())
+    }
+
+    private var summaryCard: some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 8) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.green)
+                Text("Hoàn thành bài chép")
+                    .font(.title2.weight(.semibold))
+                Text("Điểm: \(correctTotal)/\(sentences.count) câu đúng (\(totalPercent)%)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding()
+            .cardBackground()
+
+            let incorrect = incorrectIndices
+            if !incorrect.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Câu chưa đúng")
+                        .font(.headline)
+                    ForEach(incorrect, id: \.self) { index in
+                        HStack(alignment: .top) {
+                            Text(sentences[index].textDisplay)
+                                .font(.body)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("\(percent(for: index))%")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+                .padding()
+                .cardBackground()
+
+                Button {
+                    retryIncorrect()
+                } label: {
+                    Text("Làm lại câu sai")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+
+            Button {
+                restartAll()
+            } label: {
+                Text("Làm lại từ đầu")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        }
+    }
+
+    /// Reset các câu chưa đúng về rỗng, xoá khỏi store, nhảy tới câu sai đầu tiên.
+    private func retryIncorrect() {
+        let targets = incorrectIndices
+        guard let first = targets.first else { return }
+        for index in targets {
+            states[index] = DictationSentenceState()
+            resultsStore.clear(position: index)
+        }
+        autoAdvanceTask?.cancel()
+        currentIndex = first
+        userInput = ""
+        inputFocused = false
+        playCurrent()
+    }
+
+    /// Reset toàn bộ bài về rỗng và quay lại câu đầu.
+    private func restartAll() {
+        for index in sentences.indices {
+            states[index] = DictationSentenceState()
+            resultsStore.clear(position: index)
+        }
+        autoAdvanceTask?.cancel()
+        currentIndex = 0
+        userInput = ""
+        inputFocused = false
+        playCurrent()
     }
 
     // MARK: - Actions
