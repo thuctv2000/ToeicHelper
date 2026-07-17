@@ -459,8 +459,17 @@ private struct DictationModeView: View {
     @State private var states: [DictationSentenceState]
     @State private var finishRecorded = false
     @State private var autoAdvanceTask: Task<Void, Never>?
+    @State private var repeatTask: Task<Void, Never>?
+    /// Token tăng dần mỗi lần bắt đầu phát câu mới; callback phát cũ so token để tự huỷ.
+    @State private var playGeneration = 0
     @State private var sessionStart: Date?
     @FocusState private var inputFocused: Bool
+
+    /// Số lần tự phát lại mỗi câu (1–3). Lưu qua @AppStorage.
+    @AppStorage("dictationRepeatCount") private var repeatCount = 1
+
+    /// Khoảng nghỉ giữa các lần tự phát lại (giây).
+    private static let repeatGapSeconds: UInt64 = 800_000_000
 
     /// Trần thời gian ghi nhận cho một phiên học (chống giá trị bất thường, vd để app mở qua đêm).
     private static let maxSessionSeconds = 2 * 60 * 60
@@ -540,6 +549,7 @@ private struct DictationModeView: View {
         }
         .onDisappear {
             autoAdvanceTask?.cancel()
+            cancelRepeat()
             player.stop()
             // Chốt thời gian học còn lại của phiên (nếu bài đã xong thì chỉ tính phần sau khi xong).
             flushStudyTime()
@@ -577,7 +587,7 @@ private struct DictationModeView: View {
     private func playbackControls(_ sentence: ListeningSentence) -> some View {
         HStack(spacing: 12) {
             Button {
-                player.play(urlString: sentence.audioURL)
+                playCurrent()
             } label: {
                 Label("Nghe lại", systemImage: "arrow.counterclockwise.circle.fill")
                     .font(.title3)
@@ -593,6 +603,18 @@ private struct DictationModeView: View {
                 }
             } label: {
                 Label(rateLabel, systemImage: "speedometer")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+
+            Menu {
+                Picker("Tự phát lại", selection: $repeatCount) {
+                    Text("1 lần").tag(1)
+                    Text("2 lần").tag(2)
+                    Text("3 lần").tag(3)
+                }
+            } label: {
+                Label("\(repeatCount)×", systemImage: "repeat")
                     .font(.caption)
             }
             .buttonStyle(.bordered)
@@ -760,7 +782,33 @@ private struct DictationModeView: View {
 
     private func playCurrent() {
         guard let sentence = currentSentence else { return }
-        player.play(urlString: sentence.audioURL)
+        // Bắt đầu một chu kỳ phát mới: vô hiệu hoá mọi callback/loop cũ bằng token thế hệ.
+        repeatTask?.cancel()
+        repeatTask = nil
+        playGeneration += 1
+        let count = max(1, min(repeatCount, 3))
+        playRepeat(urlString: sentence.audioURL, remaining: count, generation: playGeneration)
+    }
+
+    /// Phát câu, và khi xong (nếu vẫn cùng thế hệ) hẹn lần phát kế tiếp sau `repeatGapSeconds`.
+    private func playRepeat(urlString: String, remaining: Int, generation: Int) {
+        guard generation == playGeneration, remaining > 0 else { return }
+        player.play(urlString: urlString) {
+            guard generation == playGeneration, remaining - 1 > 0 else { return }
+            repeatTask?.cancel()
+            repeatTask = Task {
+                try? await Task.sleep(nanoseconds: Self.repeatGapSeconds)
+                guard !Task.isCancelled, generation == playGeneration else { return }
+                playRepeat(urlString: urlString, remaining: remaining - 1, generation: generation)
+            }
+        }
+    }
+
+    /// Dừng mọi chu kỳ tự phát lại đang chạy (khi chuyển câu / rời màn hình).
+    private func cancelRepeat() {
+        repeatTask?.cancel()
+        repeatTask = nil
+        playGeneration += 1
     }
 
     private func cycleHint() {
