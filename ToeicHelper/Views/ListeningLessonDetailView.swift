@@ -448,10 +448,12 @@ private struct VocabAddButton: View {
 /// không mất dữ liệu và không đếm điểm trùng lặp.
 private struct DictationSentenceState {
     var userInput: String = ""
-    var results: [DictationWordResult]?
-    var userResults: [DictationUserWordResult]?
+    var results: [DictationDetailedWordResult]?
+    var userResults: [DictationDetailedUserWordResult]?
     var revealed = false
     var hintLevel = 0   // 0 = tắt, 1 = số từ, 2 = + chữ cái đầu
+    /// Chỉ số các từ trong câu người dùng đã tap để lộ nguyên từ (gợi ý theo từng từ).
+    var revealedWordIndices: Set<Int> = []
 }
 
 private struct DictationModeView: View {
@@ -704,7 +706,7 @@ private struct DictationModeView: View {
         }.joined(separator: " ")
     }
 
-    private func resultView(_ results: [DictationWordResult], userResults: [DictationUserWordResult]?) -> some View {
+    private func resultView(_ results: [DictationDetailedWordResult], userResults: [DictationDetailedUserWordResult]?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Đáp án")
@@ -716,6 +718,9 @@ private struct DictationModeView: View {
                         case .correct(let word):
                             Text(word)
                                 .foregroundStyle(.green)
+                        case .nearMiss(let word, _):
+                            Text(word)
+                                .foregroundStyle(.orange)
                         case .wrong(let word):
                             Text(word)
                                 .foregroundStyle(.red)
@@ -735,6 +740,9 @@ private struct DictationModeView: View {
                             case .matched(let word):
                                 Text(word)
                                     .foregroundStyle(.green)
+                            case .nearMiss(let word):
+                                Text(word)
+                                    .foregroundStyle(.orange)
                             case .wrong(let word):
                                 Text(word)
                                     .foregroundStyle(.red)
@@ -818,11 +826,11 @@ private struct DictationModeView: View {
         sentences.count > 0 && attemptedTotal == sentences.count
     }
 
-    /// Các câu chưa đúng 100% (đã có kết quả nhưng còn từ sai).
+    /// Các câu chưa đúng 100% (đã có kết quả nhưng còn từ chưa đúng thật — sai hoặc gần đúng).
     private var incorrectIndices: [Int] {
         sentences.indices.filter { index in
             guard let results = states[index].results, !results.isEmpty else { return false }
-            return results.contains { if case .wrong = $0 { return true } else { return false } }
+            return results.contains { if case .correct = $0 { return false } else { return true } }
         }
     }
 
@@ -933,7 +941,7 @@ private struct DictationModeView: View {
             guard let rec = resultsStore.result(for: index) else { continue }
             states[index].userInput = rec.userInput
             states[index].revealed = rec.revealed
-            let scored = DictationScorer.scoreWithUserSide(userInput: rec.userInput, expected: sentences[index].textDisplay)
+            let scored = DictationScorer.scoreDetailed(userInput: rec.userInput, expected: sentences[index].textDisplay)
             states[index].results = scored.results
             states[index].userResults = scored.userResults
         }
@@ -982,7 +990,7 @@ private struct DictationModeView: View {
 
     private func submit() {
         guard let sentence = currentSentence, states[currentIndex].results == nil else { return }
-        let scored = DictationScorer.scoreWithUserSide(userInput: userInput, expected: sentence.textDisplay)
+        let scored = DictationScorer.scoreDetailed(userInput: userInput, expected: sentence.textDisplay)
         states[currentIndex].results = scored.results
         states[currentIndex].userResults = scored.userResults
         states[currentIndex].userInput = userInput
@@ -1015,7 +1023,7 @@ private struct DictationModeView: View {
     private func reveal() {
         states[currentIndex].revealed = true
         if states[currentIndex].results == nil, let sentence = currentSentence {
-            let scored = DictationScorer.scoreWithUserSide(userInput: userInput, expected: sentence.textDisplay)
+            let scored = DictationScorer.scoreDetailed(userInput: userInput, expected: sentence.textDisplay)
             states[currentIndex].results = scored.results
             states[currentIndex].userResults = scored.userResults
             states[currentIndex].userInput = userInput
