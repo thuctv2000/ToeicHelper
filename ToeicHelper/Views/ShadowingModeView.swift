@@ -7,6 +7,9 @@ import UIKit
 /// Chỉ hỗ trợ iOS (cần Speech framework ghi âm+nhận diện); trên macOS hiện thông báo chưa hỗ trợ.
 struct ShadowingModeView: View {
     let detail: ListeningLessonDetail
+    /// Vị trí (sentence.position) câu để seed phiên đầu tiên (vd bắc cầu từ Chép chính tả).
+    /// nil = luyện toàn bài.
+    var initialPositions: [Int]? = nil
 
     #if os(iOS)
     @StateObject private var player = ListeningAudioPlayer()
@@ -19,9 +22,11 @@ struct ShadowingModeView: View {
     @State private var sessionPositions: [Int]?
     @State private var sessionID = UUID()
 
-    init(detail: ListeningLessonDetail) {
+    init(detail: ListeningLessonDetail, initialPositions: [Int]? = nil) {
         self.detail = detail
+        self.initialPositions = initialPositions
         _resultsStore = StateObject(wrappedValue: ShadowingResultsStore(lessonID: detail.id))
+        _sessionPositions = State(initialValue: initialPositions)
     }
     #endif
 

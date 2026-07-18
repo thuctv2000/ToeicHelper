@@ -19,6 +19,8 @@ struct ListeningLessonDetailView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var mode: ListeningDetailMode = .listen
+    /// Vị trí (sentence.position) các câu để seed phiên shadowing khi bắc cầu từ Chép chính tả.
+    @State private var shadowingInitialPositions: [Int]?
 
     private let store = ListeningStore.shared
 
@@ -54,9 +56,19 @@ struct ListeningLessonDetailView: View {
             case .listen:
                 ListenModeView(detail: detail)
             case .dictation:
-                DictationModeView(detail: detail)
+                DictationModeView(detail: detail, onShadowingRequest: { positions in
+                    shadowingInitialPositions = positions
+                    mode = .shadowing
+                })
             case .shadowing:
-                ShadowingModeView(detail: detail)
+                ShadowingModeView(detail: detail, initialPositions: shadowingInitialPositions)
+            }
+        }
+        // Khi rời khỏi Shadowing (đổi mode thủ công), bỏ danh sách câu bắc cầu để lần sau
+        // vào Shadowing bằng picker sẽ luyện toàn bài thay vì lặp lại các câu cũ.
+        .onChange(of: mode) { _, newMode in
+            if newMode != .shadowing {
+                shadowingInitialPositions = nil
             }
         }
     }
@@ -458,6 +470,8 @@ private struct DictationSentenceState {
 
 private struct DictationModeView: View {
     let detail: ListeningLessonDetail
+    /// Gọi khi người dùng muốn luyện Shadowing các câu chưa đúng; truyền danh sách sentence.position.
+    var onShadowingRequest: (([Int]) -> Void)?
 
     @Environment(\.modelContext) private var modelContext
     @StateObject private var player = ListeningAudioPlayer()
@@ -489,8 +503,9 @@ private struct DictationModeView: View {
         return sentences[currentIndex]
     }
 
-    init(detail: ListeningLessonDetail) {
+    init(detail: ListeningLessonDetail, onShadowingRequest: (([Int]) -> Void)? = nil) {
         self.detail = detail
+        self.onShadowingRequest = onShadowingRequest
         _states = State(initialValue: Array(repeating: DictationSentenceState(), count: detail.sentences.count))
         _resultsStore = StateObject(wrappedValue: DictationResultsStore(lessonID: detail.id))
     }
@@ -912,6 +927,20 @@ private struct DictationModeView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+
+                #if os(iOS)
+                if onShadowingRequest != nil {
+                    Button {
+                        let positions = incorrect.map { sentences[$0].position }
+                        onShadowingRequest?(positions)
+                    } label: {
+                        Label("Shadowing câu sai", systemImage: "waveform.badge.mic")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
+                #endif
             }
 
             Button {
