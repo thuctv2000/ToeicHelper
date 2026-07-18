@@ -1,30 +1,5 @@
 import SwiftUI
 
-/// Cache đơn giản cho trang thông báo gần nhất, dùng khi backend 503/offline.
-private final class NotificationInboxCache {
-    static let shared = NotificationInboxCache()
-
-    private let fileManager = FileManager.default
-    private let fileURL: URL
-
-    private init() {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = appSupport.appendingPathComponent("Notifications", isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("inbox.json")
-    }
-
-    func load() -> NotificationPage? {
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(NotificationPage.self, from: data)
-    }
-
-    func save(_ page: NotificationPage) {
-        guard let data = try? JSONEncoder().encode(page) else { return }
-        try? data.write(to: fileURL, options: .atomic)
-    }
-}
-
 /// Màn hình hộp thư thông báo: tải danh sách từ backend, cache local để dùng khi mất mạng
 /// hoặc backend trả 503 (chưa cấu hình Firebase), cho phép đánh dấu đã đọc và điều hướng deep link.
 struct NotificationCenterView: View {

@@ -7,24 +7,23 @@ import Combine
 final class ShadowingResultsStore: ObservableObject {
     @Published private(set) var record: ShadowingLessonRecord
 
-    private let fileManager = FileManager.default
-    private let fileURL: URL
+    private let store: JSONFileStore<ShadowingLessonRecord>
     let lessonID: String
 
-    init(lessonID: String) {
+    /// Init dùng chung: cho phép inject `fileURL` tuỳ biến (test trỏ vào temp dir).
+    init(lessonID: String, fileURL: URL) {
         self.lessonID = lessonID
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = appSupport.appendingPathComponent("Listening", isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let sanitized = Self.sanitize(lessonID)
-        fileURL = directory.appendingPathComponent("shadowing-\(sanitized).json")
+        self.store = JSONFileStore(fileURL: fileURL)
+        record = store.load() ?? ShadowingLessonRecord(lessonID: lessonID, results: [:], updatedAt: .now)
+    }
 
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder().decode(ShadowingLessonRecord.self, from: data) {
-            record = decoded
-        } else {
-            record = ShadowingLessonRecord(lessonID: lessonID, results: [:], updatedAt: .now)
-        }
+    /// Convenience giữ hành vi cũ: file "shadowing-<sanitized>.json" trong Application Support/Listening.
+    convenience init(lessonID: String) {
+        let fileURL = JSONFileStore<ShadowingLessonRecord>.applicationSupportURL(
+            subdirectory: "Listening",
+            fileName: "shadowing-\(Self.sanitize(lessonID)).json"
+        )
+        self.init(lessonID: lessonID, fileURL: fileURL)
     }
 
     // MARK: - API công khai
@@ -69,8 +68,7 @@ final class ShadowingResultsStore: ObservableObject {
     // MARK: - Persistence
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(record) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        try? store.save(record)
     }
 
     private static func sanitize(_ lessonID: String) -> String {
