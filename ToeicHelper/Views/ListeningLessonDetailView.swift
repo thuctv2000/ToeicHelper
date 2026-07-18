@@ -430,6 +430,26 @@ enum VocabFlashcardHelper {
         }
         try? modelContext.save()
     }
+
+    /// Đã có FlashCard cho một từ tiếng Anh bất kỳ (không nhất thiết thuộc `detail.vocab`) chưa.
+    static func isWordAdded(_ english: String, modelContext: ModelContext) -> Bool {
+        let name = studySetName
+        let lower = english.lowercased()
+        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
+        guard let set = try? modelContext.fetch(descriptor).first else { return false }
+        return set.cards.contains { $0.english.lowercased() == lower }
+    }
+
+    /// Thêm một từ tiếng Anh tuỳ ý (kèm nghĩa đã tra) vào bộ Flash Cards dùng chung.
+    static func addWord(english: String, vietnamese: String, phonetic: String = "", modelContext: ModelContext) {
+        let set = findOrCreateStudySet(modelContext: modelContext)
+        let lower = english.lowercased()
+        guard !set.cards.contains(where: { $0.english.lowercased() == lower }) else { return }
+        let card = FlashCard(english: english, vietnamese: vietnamese, phonetic: phonetic)
+        modelContext.insert(card)
+        card.studySet = set
+        try? modelContext.save()
+    }
 }
 
 /// Nút thêm 1 từ vựng vào Flash Cards; hiển thị dấu tick nếu đã có sẵn trong bộ.
@@ -449,6 +469,126 @@ private struct VocabAddButton: View {
                     .foregroundStyle(.tint)
             }
             .buttonStyle(.plain)
+        }
+    }
+}
+
+// MARK: - Sổ từ nghe sai
+
+/// Một từ người dùng nghe sai trong bài chép chính tả (dạng gốc + số lần sai).
+private struct WrongWordEntry: Identifiable {
+    let word: String        // dạng gốc trong đáp án
+    let normalized: String  // dạng normalize để dedupe/so khớp vocab
+    let count: Int          // số lần sai
+    var id: String { normalized }
+}
+
+/// Section "Từ bạn nghe sai" trong tổng kết: liệt kê từ sai, cho thêm vào Flash Cards
+/// (dùng nghĩa có sẵn nếu trùng vocab bài, ngược lại tra nghĩa qua TranslationService).
+private struct WrongWordsSection: View {
+    let entries: [WrongWordEntry]
+    let vocab: [ListeningVocab]
+    let modelContext: ModelContext
+
+    /// Ký tự dấu câu cần cắt ở hai đầu để lấy từ tiếng Anh sạch cho flashcard.
+    private static let trimPunctuation = CharacterSet(charactersIn: ".,!?;:\"'()[]{}…")
+
+    @State private var added: Set<String> = []
+    @State private var adding: Set<String> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Từ bạn nghe sai")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    Task { await addAll() }
+                } label: {
+                    Label("Thêm tất cả", systemImage: "plus.rectangle.on.folder")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .disabled(entries.allSatisfy { added.contains($0.normalized) })
+            }
+            ForEach(entries) { entry in
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.word)
+                            .font(.body.weight(.medium))
+                        Text("Sai \(entry.count) lần")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    trailing(entry)
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+        .onAppear(perform: syncAdded)
+    }
+
+    @ViewBuilder
+    private func trailing(_ entry: WrongWordEntry) -> some View {
+        if added.contains(entry.normalized) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        } else if adding.contains(entry.normalized) {
+            ProgressView()
+        } else {
+            Button {
+                Task { await add(entry) }
+            } label: {
+                Image(systemName: "plus.circle")
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Đánh dấu các từ đã có sẵn trong bộ Flash Cards (từ phiên trước) để hiện checkmark.
+    private func syncAdded() {
+        for entry in entries {
+            let english = cleanEnglish(entry.word)
+            if VocabFlashcardHelper.isWordAdded(english, modelContext: modelContext) {
+                added.insert(entry.normalized)
+            }
+        }
+    }
+
+    private func cleanEnglish(_ word: String) -> String {
+        word.trimmingCharacters(in: Self.trimPunctuation)
+    }
+
+    private func add(_ entry: WrongWordEntry) async {
+        guard !added.contains(entry.normalized), !adding.contains(entry.normalized) else { return }
+        adding.insert(entry.normalized)
+        defer { adding.remove(entry.normalized) }
+
+        // Trùng từ vựng của bài -> dùng luôn nghĩa/phiên âm có sẵn.
+        if let match = vocab.first(where: { DictationScorer.normalize($0.word) == entry.normalized }) {
+            VocabFlashcardHelper.add(match, modelContext: modelContext)
+            added.insert(entry.normalized)
+            return
+        }
+
+        let english = cleanEnglish(entry.word)
+        var meaning = "(chưa có nghĩa)"
+        if let translated = try? await TranslationService.shared.translate(word: english),
+           !translated.trimmingCharacters(in: .whitespaces).isEmpty {
+            meaning = translated
+        }
+        VocabFlashcardHelper.addWord(english: english, vietnamese: meaning, modelContext: modelContext)
+        added.insert(entry.normalized)
+    }
+
+    private func addAll() async {
+        for entry in entries where !added.contains(entry.normalized) {
+            await add(entry)
         }
     }
 }
@@ -883,6 +1023,39 @@ private struct DictationModeView: View {
         sentences.isEmpty ? 0 : Int((Double(correctTotal) / Double(sentences.count) * 100).rounded())
     }
 
+    /// Các stop word phổ biến bị loại khỏi "sổ từ nghe sai" (không đáng thêm vào flashcard).
+    private static let stopWords: Set<String> = [
+        "a", "an", "the", "is", "are", "was", "were", "am", "be", "been", "being",
+        "to", "of", "in", "on", "at", "by", "for", "with", "as", "from", "into", "up",
+        "and", "or", "but", "if", "so", "than", "then",
+        "it", "its", "that", "this", "these", "those", "there", "here",
+        "he", "she", "they", "we", "you", "him", "her", "them", "us", "his", "our", "your",
+        "do", "did", "does", "has", "had", "have", "will", "would", "can", "could",
+        "not", "no", "yes", "out", "off"
+    ]
+
+    /// Từ người dùng nghe sai gom từ mọi câu đã chấm (chỉ .wrong): dạng gốc trong đáp án,
+    /// dedupe theo normalize, bỏ từ ≤ 2 ký tự và stop words, kèm số lần sai.
+    private var wrongWordEntries: [WrongWordEntry] {
+        var order: [String] = []
+        var display: [String: String] = [:]
+        var counts: [String: Int] = [:]
+        for state in states {
+            guard let results = state.results else { continue }
+            for result in results {
+                guard case .wrong(let word) = result else { continue }
+                let norm = DictationScorer.normalize(word)
+                guard norm.count > 2, !Self.stopWords.contains(norm) else { continue }
+                if display[norm] == nil {
+                    display[norm] = word
+                    order.append(norm)
+                }
+                counts[norm, default: 0] += 1
+            }
+        }
+        return order.map { WrongWordEntry(word: display[$0] ?? $0, normalized: $0, count: counts[$0] ?? 1) }
+    }
+
     private var summaryCard: some View {
         VStack(spacing: 16) {
             VStack(spacing: 8) {
@@ -941,6 +1114,11 @@ private struct DictationModeView: View {
                     .controlSize(.large)
                 }
                 #endif
+            }
+
+            let wrongWords = wrongWordEntries
+            if !wrongWords.isEmpty {
+                WrongWordsSection(entries: wrongWords, vocab: detail.vocab, modelContext: modelContext)
             }
 
             Button {
