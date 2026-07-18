@@ -93,33 +93,15 @@ struct ListeningLessonListView: View {
     }
 
     private var levelFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                levelChip(nil, label: "Tất cả")
-                ForEach(ListeningLevel.allCases) { level in
-                    levelChip(level, label: level.label)
-                }
+        Picker("Cấp độ", selection: $selectedLevel) {
+            Text("Tất cả").tag(ListeningLevel?.none)
+            ForEach(ListeningLevel.allCases) { level in
+                Text(level.label).tag(ListeningLevel?.some(level))
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal)
         }
-    }
-
-    private func levelChip(_ level: ListeningLevel?, label: String) -> some View {
-        Button {
-            selectedLevel = level
-        } label: {
-            Text(label)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    selectedLevel == level ? Color.accentColor : Color.secondary.opacity(0.15),
-                    in: Capsule()
-                )
-                .foregroundStyle(selectedLevel == level ? .white : .primary)
-        }
-        .buttonStyle(.plain)
+        .pickerStyle(.segmented)
+        .padding(.vertical, 6)
+        .padding(.horizontal)
     }
 
     private func lessonRow(_ lesson: ListeningLesson) -> some View {
@@ -127,17 +109,11 @@ struct ListeningLessonListView: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(lesson.title)
-                    .font(.body.weight(.medium))
+                    .font(.body)
                     .lineLimit(2)
-                HStack(spacing: 8) {
-                    levelBadge(lesson.level)
-                    Label(lesson.durationText, systemImage: "clock")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Label("\(lesson.sentenceCount) câu", systemImage: "text.alignleft")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                Text(lessonSubtitle(lesson))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if let progress, progress.totalSentences > 0 {
                     lessonProgressBar(progress, totalFallback: lesson.sentenceCount)
                 }
@@ -147,19 +123,21 @@ struct ListeningLessonListView: View {
         .padding(.vertical, 2)
     }
 
+    /// Dòng phụ đề gộp cấp độ · thời lượng · số câu, ngăn bằng dấu chấm giữa.
+    private func lessonSubtitle(_ lesson: ListeningLesson) -> AttributedString {
+        var result = AttributedString(lesson.level.label)
+        result.foregroundColor = levelColor(lesson.level)
+        result += AttributedString(" · \(lesson.durationText) · \(lesson.sentenceCount) câu")
+        return result
+    }
+
     /// Thanh tiến độ x/N câu + điểm tốt nhất (nếu có) hiển thị dưới mỗi bài trong danh sách.
     private func lessonProgressBar(_ progress: LessonProgress, totalFallback: Int) -> some View {
         let total = progress.totalSentences > 0 ? progress.totalSentences : totalFallback
         let ratio = total > 0 ? min(1.0, Double(progress.completedSentences) / Double(total)) : 0
         return VStack(alignment: .leading, spacing: 2) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.15))
-                    Capsule().fill(Color.accentColor)
-                        .frame(width: geo.size.width * ratio)
-                }
-            }
-            .frame(height: 4)
+            ProgressView(value: ratio)
+                .tint(.accentColor)
 
             HStack(spacing: 6) {
                 Text("\(progress.completedSentences)/\(total) câu")
@@ -173,15 +151,6 @@ struct ListeningLessonListView: View {
             }
         }
         .padding(.top, 2)
-    }
-
-    private func levelBadge(_ level: ListeningLevel) -> some View {
-        Text(level.label)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(levelColor(level).opacity(0.18), in: Capsule())
-            .foregroundStyle(levelColor(level))
     }
 
     private func levelColor(_ level: ListeningLevel) -> Color {

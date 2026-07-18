@@ -143,7 +143,7 @@ struct StudySetDetailView: View {
             Spacer()
         }
         .padding(12)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .cardBackground()
     }
 
     private func cardRow(_ card: FlashCard) -> some View {
@@ -154,10 +154,7 @@ struct StudySetDetailView: View {
             }
             Spacer()
             Text(card.learningState.label)
-                .font(.caption2)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(stateColor(card.learningState).opacity(0.18), in: Capsule())
+                .font(.caption)
                 .foregroundStyle(stateColor(card.learningState))
             if card.isMastered {
                 Button {

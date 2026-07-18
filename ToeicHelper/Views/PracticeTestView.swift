@@ -305,15 +305,10 @@ private struct PracticeQuestionView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    GeometryReader { geo in
-                        let progress = totalQuestions == 0 ? 0 : CGFloat(questionNumber - 1) / CGFloat(totalQuestions)
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Color.secondary.opacity(0.15))
-                            Rectangle().fill(Color.accentColor)
-                                .frame(width: geo.size.width * progress)
-                        }
+                    if totalQuestions > 0 {
+                        ProgressView(value: Double(questionNumber - 1), total: Double(totalQuestions))
+                            .progressViewStyle(.linear)
                     }
-                    .frame(height: 4)
                 }
 
                 Button {
@@ -333,9 +328,9 @@ private struct PracticeQuestionView: View {
                     .focused($inputFocused)
                     .disabled(question.isSubmitted)
                     #if os(iOS)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
+                    .textInputAutocapitalization(.never)
                     #endif
+                    .autocorrectionDisabled()
 
                 HStack {
                     Button("Kiểm tra") { submit() }
@@ -405,7 +400,7 @@ private struct PracticeResultView: View {
             VStack(spacing: 20) {
                 VStack(spacing: 6) {
                     Text("\(correctSentences)/\(questions.count)")
-                        .font(.system(size: 44, weight: .bold))
+                        .font(.largeTitle.bold())
                     Text("câu đúng hoàn toàn")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -499,7 +494,7 @@ private struct PracticeTestReviewView: View {
     private var summaryCard: some View {
         VStack(spacing: 6) {
             Text("\(result.correctSentences)/\(result.questionCount)")
-                .font(.system(size: 44, weight: .bold))
+                .font(.largeTitle.bold())
             Text("câu đúng hoàn toàn")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

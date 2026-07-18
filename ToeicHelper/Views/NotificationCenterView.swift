@@ -61,11 +61,12 @@ struct NotificationCenterView: View {
                     }
                     Section {
                         ForEach(items) { item in
-                            NotificationRow(item: item)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    Task { await open(item) }
-                                }
+                            Button {
+                                Task { await open(item) }
+                            } label: {
+                                NotificationRow(item: item)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }

@@ -238,6 +238,13 @@ struct DocumentImportView: View {
     }
 
     private func pdfWordRow(_ pair: VocabularyPair) -> some View {
+        Button {
+            if selectedPdfWords.contains(pair.english) {
+                selectedPdfWords.remove(pair.english)
+            } else {
+                selectedPdfWords.insert(pair.english)
+            }
+        } label: {
         HStack(spacing: 12) {
             Image(systemName: selectedPdfWords.contains(pair.english) ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(selectedPdfWords.contains(pair.english) ? .blue : .secondary)
@@ -269,13 +276,9 @@ struct DocumentImportView: View {
             .foregroundStyle(.blue)
         }
         .contentShape(Rectangle())
-        .onTapGesture {
-            if selectedPdfWords.contains(pair.english) {
-                selectedPdfWords.remove(pair.english)
-            } else {
-                selectedPdfWords.insert(pair.english)
-            }
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedPdfWords.contains(pair.english) ? .isSelected : [])
     }
 
     // TOEIC mode: match với danh sách TOEIC có sẵn (dành cho TXT/DOCX)
@@ -351,6 +354,13 @@ struct DocumentImportView: View {
     }
 
     private func toeicWordRow(_ word: ToeicWord) -> some View {
+        Button {
+            if selectedWords.contains(word.english) {
+                selectedWords.remove(word.english)
+            } else {
+                selectedWords.insert(word.english)
+            }
+        } label: {
         HStack(spacing: 12) {
             Image(systemName: selectedWords.contains(word.english) ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(selectedWords.contains(word.english) ? .blue : .secondary)
@@ -391,13 +401,9 @@ struct DocumentImportView: View {
             .foregroundStyle(.blue)
         }
         .contentShape(Rectangle())
-        .onTapGesture {
-            if selectedWords.contains(word.english) {
-                selectedWords.remove(word.english)
-            } else {
-                selectedWords.insert(word.english)
-            }
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedWords.contains(word.english) ? .isSelected : [])
     }
 
     // MARK: - Step 4: Done

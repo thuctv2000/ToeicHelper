@@ -64,15 +64,9 @@ struct StudySessionView: View {
     // MARK: - Header
     private var progressHeader: some View {
         VStack(spacing: 0) {
-            GeometryReader { geo in
-                let progress = queue.isEmpty ? 0 : CGFloat(currentIndex) / CGFloat(queue.count)
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(Color.secondary.opacity(0.15))
-                    Rectangle().fill(Color.accentColor)
-                        .frame(width: geo.size.width * progress)
-                }
-            }
-            .frame(height: 4)
+            let progress = queue.isEmpty ? 0 : Double(currentIndex) / Double(queue.count)
+            ProgressView(value: progress)
+                .tint(.accentColor)
 
             HStack {
                 Text("\(currentIndex + 1)/\(queue.count)")
@@ -103,6 +97,7 @@ struct StudySessionView: View {
                 }
                 .buttonStyle(.plain)
                 .help(autoSpeak ? "Tắt tự phát âm khi lật thẻ" : "Bật tự phát âm khi lật thẻ")
+                .accessibilityLabel(autoSpeak ? "Tự phát âm: bật" : "Tự phát âm: tắt")
 
                 Label("\(masteredCount)", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(.green)
@@ -130,7 +125,8 @@ struct StudySessionView: View {
         VStack(spacing: 20) {
             Spacer()
             Image(systemName: "party.popper.fill")
-                .font(.system(size: 60))
+                .font(.largeTitle)
+                .imageScale(.large)
                 .foregroundStyle(.orange)
             Text("Hoàn thành phiên học!")
                 .font(.title2.bold())

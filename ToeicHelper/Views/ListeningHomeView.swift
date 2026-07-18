@@ -43,6 +43,7 @@ struct ListeningHomeView: View {
                     }
                     .padding()
                 }
+                .screenBackground()
             }
         }
         .navigationTitle("Nghe & Chép chính tả")
@@ -96,7 +97,7 @@ struct ListeningHomeView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(14)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            .cardBackground(cornerRadius: 14)
         }
         .buttonStyle(.plain)
     }
@@ -175,50 +176,27 @@ struct ListeningHomeView: View {
 
             Spacer(minLength: 0)
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.15))
-                    Capsule().fill(Color.accentColor)
-                        .frame(width: geo.size.width * ratio)
-                }
-            }
-            .frame(height: 4)
+            ProgressView(value: ratio)
+                .tint(.accentColor)
 
             Text("\(record.completedSentences)/\(record.totalSentences) câu")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
         }
         .padding(12)
-        .frame(width: 190, height: 110, alignment: .topLeading)
+        .frame(width: 190, alignment: .topLeading)
+        .frame(minHeight: 110, alignment: .topLeading)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var levelFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                levelChip(nil, label: "Tất cả")
-                ForEach(ListeningLevel.allCases) { level in
-                    levelChip(level, label: level.label)
-                }
+        Picker("Cấp độ", selection: $selectedLevel) {
+            Text("Tất cả").tag(ListeningLevel?.none)
+            ForEach(ListeningLevel.allCases) { level in
+                Text(level.label).tag(ListeningLevel?.some(level))
             }
         }
-    }
-
-    private func levelChip(_ level: ListeningLevel?, label: String) -> some View {
-        Button {
-            selectedLevel = level
-        } label: {
-            Text(label)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    selectedLevel == level ? Color.accentColor : Color.secondary.opacity(0.15),
-                    in: Capsule()
-                )
-                .foregroundStyle(selectedLevel == level ? .white : .primary)
-        }
-        .buttonStyle(.plain)
+        .pickerStyle(.segmented)
     }
 
     private func topicCard(_ topic: ListeningTopic) -> some View {
@@ -231,11 +209,8 @@ struct ListeningHomeView: View {
                     .foregroundStyle(info.tint)
                 Spacer()
                 if completedCount > 0 {
-                    Text("\(completedCount) bài ✓")
+                    Label("\(completedCount) bài", systemImage: "checkmark.seal.fill")
                         .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.green.opacity(0.15), in: Capsule())
                         .foregroundStyle(.green)
                 }
             }
@@ -251,7 +226,7 @@ struct ListeningHomeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .cardBackground(cornerRadius: 14)
     }
 
     private var emptyView: some View {

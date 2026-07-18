@@ -42,13 +42,29 @@ struct FlashCardView: View {
         .gesture(isFlipped ? swipeGesture : rubberBandGesture)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: dragOffset)
         .animation(.easeInOut(duration: 0.4), value: isFlipped)
-        .onTapGesture {
-            isFlipped.toggle()
-            // Tự phát âm từ tiếng Anh khi lật sang mặt sau (áp dụng cả hai chiều học)
-            if isFlipped && autoSpeak {
-                SpeechService.shared.speak(card.english)
-            }
+        .onTapGesture { flip() }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(accessibilityFaceLabel)
+        .accessibilityHint("Chạm hai lần để lật thẻ")
+        .accessibilityAction { flip() }
+    }
+
+    /// Lật thẻ và tự phát âm từ tiếng Anh khi sang mặt sau (dùng chung cho chạm và VoiceOver).
+    private func flip() {
+        isFlipped.toggle()
+        // Tự phát âm từ tiếng Anh khi lật sang mặt sau (áp dụng cả hai chiều học)
+        if isFlipped && autoSpeak {
+            SpeechService.shared.speak(card.english)
         }
+    }
+
+    /// Mô tả mặt đang hiển thị cho VoiceOver.
+    private var accessibilityFaceLabel: String {
+        let visible = isFlipped
+            ? (direction == .enToVi ? card.vietnamese : card.english)
+            : (direction == .enToVi ? card.english : card.vietnamese)
+        return isFlipped ? "Mặt sau: \(visible)" : "Mặt trước: \(visible)"
     }
 
     // MARK: - Front
@@ -58,12 +74,12 @@ struct FlashCardView: View {
 
             if direction == .enToVi {
                 Text(card.english)
-                    .font(.system(size: 32, weight: .bold))
+                    .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)
 
                 if !card.phonetic.isEmpty {
                     Text(card.phonetic)
-                        .font(.system(size: 18, design: .serif))
+                        .font(.system(.title3, design: .serif))
                         .foregroundStyle(.purple)
                 }
 
@@ -77,7 +93,7 @@ struct FlashCardView: View {
             } else {
                 // Chiều Việt → Anh: chỉ hiện nghĩa tiếng Việt để người học nhớ lại từ tiếng Anh
                 Text(card.vietnamese)
-                    .font(.system(size: 32, weight: .bold))
+                    .font(.largeTitle.bold())
                     .foregroundStyle(.blue)
                     .multilineTextAlignment(.center)
             }
@@ -101,7 +117,7 @@ struct FlashCardView: View {
 
             if direction == .enToVi {
                 Text(card.vietnamese)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.title.bold())
                     .foregroundStyle(.blue)
                     .multilineTextAlignment(.center)
 
@@ -116,7 +132,7 @@ struct FlashCardView: View {
             } else {
                 HStack(spacing: 8) {
                     Text(card.english)
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.title.bold())
                         .multilineTextAlignment(.center)
                     speakerButton
                 }
@@ -131,7 +147,7 @@ struct FlashCardView: View {
 
             if !card.phonetic.isEmpty {
                 Text(card.phonetic)
-                    .font(.system(size: 16, design: .serif))
+                    .font(.system(.callout, design: .serif))
                     .foregroundStyle(.purple)
             }
 
@@ -196,6 +212,7 @@ struct FlashCardView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.blue)
+        .accessibilityLabel("Phát âm")
     }
 
     private func difficultyButton(_ title: String, _ difficulty: ReviewDifficulty, color: Color) -> some View {
@@ -210,15 +227,9 @@ struct FlashCardView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(color.opacity(0.5), lineWidth: 1)
-            )
-            .foregroundStyle(color)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bordered)
+        .tint(color)
     }
 
     private var cardBackground: some View {

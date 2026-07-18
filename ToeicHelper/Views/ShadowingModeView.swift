@@ -130,7 +130,8 @@ private struct ShadowingSessionView: View {
             VStack(spacing: 20) {
                 VStack(spacing: 8) {
                     Image(systemName: "waveform.badge.mic")
-                        .font(.system(size: 44))
+                        .font(.largeTitle)
+                        .imageScale(.large)
                         .foregroundStyle(.tint)
                     Text("Luyện Shadowing")
                         .font(.title2.weight(.semibold))
@@ -275,6 +276,7 @@ private struct ShadowingSessionView: View {
             .buttonStyle(.plain)
             .padding(10)
             .foregroundStyle(.secondary)
+            .accessibilityLabel(showTranscript ? "Ẩn transcript" : "Hiện transcript")
         }
     }
 
@@ -332,7 +334,7 @@ private struct ShadowingSessionView: View {
 
                 VStack(spacing: 4) {
                     Text("\(Int((result.assessment.score * 100).rounded()))%")
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .font(.system(.largeTitle, design: .rounded).bold())
                         .foregroundStyle(result.assessment.score >= 0.6 ? .green : .orange)
                     Text(isAzureResult ? "Điểm phát âm" : "Độ khớp")
                         .font(.caption)
@@ -456,7 +458,8 @@ private struct ShadowingSessionView: View {
             VStack(spacing: 20) {
                 VStack(spacing: 8) {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 44))
+                        .font(.largeTitle)
+                        .imageScale(.large)
                         .foregroundStyle(.green)
                     Text("Hoàn thành phiên luyện")
                         .font(.title2.weight(.semibold))

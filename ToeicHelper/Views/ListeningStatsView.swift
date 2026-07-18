@@ -33,6 +33,7 @@ struct ListeningStatsView: View {
             }
             .padding()
         }
+        .screenBackground()
         .navigationTitle("Thống kê luyện nghe")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -45,7 +46,7 @@ struct ListeningStatsView: View {
         HStack(spacing: 20) {
             VStack(spacing: 4) {
                 Text("🔥")
-                    .font(.system(size: 40))
+                    .font(.largeTitle)
                 Text("\(streakCurrent)")
                     .font(.title.bold())
                 Text("ngày liên tiếp")
@@ -79,7 +80,7 @@ struct ListeningStatsView: View {
             Spacer()
         }
         .padding()
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+        .cardBackground(cornerRadius: 16)
     }
 
     private var statsGrid: some View {
@@ -104,7 +105,7 @@ struct ListeningStatsView: View {
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .cardBackground(cornerRadius: 14)
     }
 
     private var chartCard: some View {
@@ -123,7 +124,7 @@ struct ListeningStatsView: View {
             .frame(height: 180)
         }
         .padding()
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+        .cardBackground(cornerRadius: 16)
     }
 
     private func shortDay(_ dateKey: String) -> String {

@@ -14,56 +14,41 @@ struct NotepadView: View {
     @State private var duplicateMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Form {
             #if os(macOS)
-            HStack {
-                Image(systemName: "note.text")
-                Text("Notepad")
+            Section {
+                Label("Notepad", systemImage: "note.text")
                     .font(.headline)
             }
-            .padding(.horizontal)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-
-            Divider()
             #endif
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    // English input
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Từ tiếng Anh")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            Section("Từ tiếng Anh") {
+                HStack(spacing: 8) {
+                    TextField("Nhập từ tiếng Anh...", text: $english)
+                        .onSubmit { lookup() }
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .autocorrectionDisabled()
 
-                        HStack(spacing: 8) {
-                            TextField("Nhập từ tiếng Anh...", text: $english)
-                                .textFieldStyle(.roundedBorder)
-                                .onSubmit { lookup() }
-                                #if os(iOS)
-                                .autocapitalization(.none)
-                                .autocorrectionDisabled()
-                                #endif
-
-                            Button {
-                                SpeechService.shared.speak(english)
-                            } label: {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .frame(width: 28, height: 28)
-                            }
-                            .disabled(english.isEmpty)
-
-                            Button {
-                                lookup()
-                            } label: {
-                                Image(systemName: "magnifyingglass")
-                                    .frame(width: 28, height: 28)
-                            }
-                            .disabled(english.isEmpty || isLoading)
-                        }
+                    Button {
+                        SpeechService.shared.speak(english)
+                    } label: {
+                        Image(systemName: "speaker.wave.2.fill")
                     }
+                    .disabled(english.isEmpty)
 
-                    // Result section
+                    Button {
+                        lookup()
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .disabled(english.isEmpty || isLoading)
+                }
+            }
+
+            if isLoading || !phonetic.isEmpty || !apiTranslation.isEmpty || errorMessage != nil || duplicateMessage != nil {
+                Section {
                     if isLoading {
                         HStack {
                             ProgressView()
@@ -75,30 +60,18 @@ struct NotepadView: View {
                     }
 
                     if !phonetic.isEmpty {
-                        HStack(spacing: 6) {
-                            Image(systemName: "waveform")
-                                .foregroundStyle(.purple)
-                                .font(.caption)
+                        LabeledContent("Phiên âm") {
                             Text(phonetic)
                                 .font(.system(.body, design: .serif))
                                 .foregroundStyle(.purple)
                         }
-                        .padding(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
                     }
 
                     if !apiTranslation.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Dịch máy")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        LabeledContent("Dịch máy") {
                             Text(apiTranslation)
                                 .foregroundStyle(.blue)
                         }
-                        .padding(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
                     }
 
                     if let errorMessage {
@@ -112,43 +85,29 @@ struct NotepadView: View {
                             .foregroundStyle(.red)
                             .font(.caption)
                     }
-
-                    Divider()
-
-                    // Vietnamese input
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Nghĩa tiếng Việt")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        TextField("Nhập nghĩa tiếng Việt...", text: $vietnamese)
-                            .textFieldStyle(.roundedBorder)
-                    }
-
-                    // Save button
-                    HStack {
-                        saveButton
-
-                        saveWithFlashcardButton
-
-                        Button("Xoá") {
-                            clearAll()
-                        }
-                        .foregroundStyle(.secondary)
-
-                        if let savedMessage {
-                            Text(savedMessage)
-                                .font(.caption)
-                                .foregroundStyle(.green)
-                                .transition(.opacity)
-                        }
-                    }
                 }
-                .padding()
-                .readableWidth()
+            }
+
+            Section("Nghĩa tiếng Việt") {
+                TextField("Nhập nghĩa tiếng Việt...", text: $vietnamese)
+            }
+
+            Section {
+                saveButton
+                saveWithFlashcardButton
+                Button("Xoá", role: .destructive) {
+                    clearAll()
+                }
+
+                if let savedMessage {
+                    Text(savedMessage)
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                        .transition(.opacity)
+                }
             }
         }
-        .background(.background)
+        .formStyle(.grouped)
     }
 
     private var saveButton: some View {

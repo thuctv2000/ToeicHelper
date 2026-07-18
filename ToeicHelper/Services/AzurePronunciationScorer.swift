@@ -18,11 +18,7 @@ struct AzurePronunciationScorer: PronunciationScoring {
         self.session = session
     }
 
-    private var baseURL: URL {
-        let stored = UserDefaults.standard.string(forKey: "listeningAPIBaseURL")
-        let raw = (stored?.isEmpty == false ? stored! : "http://localhost:8080")
-        return URL(string: raw) ?? URL(string: "http://localhost:8080")!
-    }
+    private var baseURL: URL { APIConfig.baseURL }
 
     func assess(recordingURL: URL, transcript: String, referenceText: String) async throws -> PronunciationAssessment {
         do {

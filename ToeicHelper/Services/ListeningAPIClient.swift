@@ -39,11 +39,7 @@ final class ListeningAPIClient {
         self.decoder = JSONDecoder()
     }
 
-    var baseURL: URL {
-        let stored = UserDefaults.standard.string(forKey: "listeningAPIBaseURL")
-        let raw = (stored?.isEmpty == false ? stored! : "http://localhost:8080")
-        return URL(string: raw) ?? URL(string: "http://localhost:8080")!
-    }
+    var baseURL: URL { APIConfig.baseURL }
 
     func fetchTopics() async throws -> [ListeningTopic] {
         try await get([ListeningTopic].self, path: "/api/v1/topics")

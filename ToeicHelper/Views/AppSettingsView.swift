@@ -105,7 +105,7 @@ struct AppSettingsView: View {
                 TextField("http://localhost:8080", text: $baseURLText)
                     #if os(iOS)
                     .keyboardType(.URL)
-                    .autocapitalization(.none)
+                    .textInputAutocapitalization(.never)
                     #endif
                     .autocorrectionDisabled()
                     .onChange(of: baseURLText) { _, newValue in

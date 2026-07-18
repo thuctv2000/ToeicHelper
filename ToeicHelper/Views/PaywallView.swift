@@ -45,7 +45,8 @@ struct PaywallView: View {
     private var marketingContent: some View {
         VStack(spacing: 16) {
             Image(systemName: "waveform.badge.mic")
-                .font(.system(size: 48))
+                .font(.largeTitle)
+                .imageScale(.large)
                 .foregroundStyle(.tint)
 
             Text("ToeicHelper Premium")

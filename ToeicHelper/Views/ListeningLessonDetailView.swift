@@ -208,9 +208,11 @@ private struct ListenModeView: View {
                     }
                 } label: {
                     Image(systemName: (player.isPlaying) ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 40))
+                        .font(.largeTitle)
+                        .imageScale(.large)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(player.isPlaying ? "Tạm dừng" : "Phát")
                 // Chỉ ở chế độ Nghe (không có TextField), an toàn để dùng Space làm phím tắt phát/dừng.
                 .keyboardShortcut(.space, modifiers: [])
 
@@ -241,6 +243,7 @@ private struct ListenModeView: View {
                     Image(systemName: "gobackward.5")
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Tua lại 5 giây")
 
                 Slider(
                     value: Binding(
@@ -265,6 +268,7 @@ private struct ListenModeView: View {
                     Image(systemName: "goforward.5")
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Tua tới 5 giây")
             }
 
             HStack {
@@ -300,6 +304,7 @@ private struct ListenModeView: View {
                 Image(systemName: isPlayingThis ? "pause.circle.fill" : "play.circle")
                     .foregroundStyle(.tint)
                     .font(.title3)
+                    .accessibilityLabel(isPlayingThis ? "Tạm dừng câu" : "Phát câu")
 
                 VStack(alignment: .leading, spacing: 4) {
                     if detail.contentType == .conversation, let speaker = detail.speaker(for: sentence.speakerTag) {
@@ -514,9 +519,9 @@ private struct DictationModeView: View {
                             .focused($inputFocused)
                             .onSubmit(submit)
                             #if os(iOS)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
+                            .textInputAutocapitalization(.never)
                             #endif
+                            .autocorrectionDisabled()
 
                         actionButtons
 
