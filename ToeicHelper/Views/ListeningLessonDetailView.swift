@@ -679,31 +679,54 @@ private struct DictationModeView: View {
         }
     }
 
+    @ViewBuilder
     private func hintView(_ sentence: ListeningSentence) -> some View {
         let level = states[currentIndex].hintLevel
-        return Group {
-            if level > 0 {
-                Text(hintText(for: sentence, level: level))
-                    .font(.body.monospaced())
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        if level > 0 {
+            let words = DictationScorer.words(from: sentence.textDisplay)
+            let revealed = states[currentIndex].revealedWordIndices
+            FlowLayout(spacing: 8) {
+                ForEach(Array(words.enumerated()), id: \.offset) { index, word in
+                    let isRevealed = revealed.contains(index)
+                    Button {
+                        revealWord(index)
+                    } label: {
+                        Text(hintChipText(word: word, level: level, revealed: isRevealed))
+                            .font(.body.monospaced())
+                            .foregroundStyle(isRevealed ? .primary : .secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                (isRevealed ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)),
+                                in: .rect(cornerRadius: 6, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isRevealed)
+                    .accessibilityLabel(isRevealed ? word : "Lộ từ số \(index + 1)")
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    /// Sinh chuỗi gợi ý: level 1 hiện số ký tự dưới dạng gạch dưới, level 2 thêm chữ cái đầu.
-    private func hintText(for sentence: ListeningSentence, level: Int) -> String {
-        let words = DictationScorer.words(from: sentence.textDisplay)
-        return words.map { word in
-            // Chỉ đếm ký tự chữ/số làm gạch dưới, bỏ dấu câu (vd "world!" -> 5 gạch, không phải 6).
-            let core = word.filter { $0.isLetter || $0.isNumber }
-            let count = max(core.count, 1)
-            guard level >= 2, let first = core.first else {
-                return String(repeating: "_", count: count)
-            }
-            let rest = String(repeating: "_", count: max(count - 1, 0))
-            return "\(first)\(rest)"
-        }.joined(separator: " ")
+    /// Sinh chuỗi gợi ý cho một ô từ: từ đã tap thì lộ nguyên từ; nếu chưa, level 1 hiện số ký tự
+    /// dưới dạng gạch dưới, level 2 thêm chữ cái đầu.
+    private func hintChipText(word: String, level: Int, revealed: Bool) -> String {
+        if revealed { return word }
+        // Chỉ đếm ký tự chữ/số làm gạch dưới, bỏ dấu câu (vd "world!" -> 5 gạch, không phải 6).
+        let core = word.filter { $0.isLetter || $0.isNumber }
+        let count = max(core.count, 1)
+        guard level >= 2, let first = core.first else {
+            return String(repeating: "_", count: count)
+        }
+        let rest = String(repeating: "_", count: max(count - 1, 0))
+        return "\(first)\(rest)"
+    }
+
+    /// Đánh dấu một từ trong câu hiện tại đã được tap để lộ nguyên từ.
+    private func revealWord(_ index: Int) {
+        states[currentIndex].revealedWordIndices.insert(index)
     }
 
     private func resultView(_ results: [DictationDetailedWordResult], userResults: [DictationDetailedUserWordResult]?) -> some View {
