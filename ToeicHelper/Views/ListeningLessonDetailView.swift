@@ -560,7 +560,9 @@ private struct DictationModeView: View {
                 }
                 Spacer()
                 Button("Kiểm tra") { submit() }
-                    .disabled(userInput.trimmingCharacters(in: .whitespaces).isEmpty || states[currentIndex].results != nil)
+                    .disabled(currentSentence == nil
+                        || userInput.trimmingCharacters(in: .whitespaces).isEmpty
+                        || states[currentIndex].results != nil)
             }
         }
         #endif
@@ -834,7 +836,8 @@ private struct DictationModeView: View {
         VStack(spacing: 16) {
             VStack(spacing: 8) {
                 Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 44))
+                    .font(.largeTitle)
+                    .imageScale(.large)
                     .foregroundStyle(.green)
                 Text("Hoàn thành bài chép")
                     .font(.title2.weight(.semibold))
