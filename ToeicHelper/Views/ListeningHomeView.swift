@@ -3,8 +3,8 @@ import SwiftUI
 /// Màn gốc của tab Nghe & Chép chính tả: lưới các chủ đề (topic) kèm số bài học,
 /// có chip lọc theo cấp độ. Local-first: hiển thị cache ngay, làm mới ngầm từ backend.
 struct ListeningHomeView: View {
-    @StateObject private var store = ListeningStore.shared
-    @ObservedObject private var progressStore = ProgressStore.shared
+    @EnvironmentObject private var store: ListeningStore
+    @EnvironmentObject private var progressStore: ProgressStore
     @State private var selectedLevel: ListeningLevel?
     @State private var showStats = false
     @State private var showPracticeTest = false
@@ -257,4 +257,6 @@ struct ListeningHomeView: View {
     NavigationStack {
         ListeningHomeView()
     }
+    .environmentObject(ListeningStore.shared)
+    .environmentObject(ProgressStore.shared)
 }

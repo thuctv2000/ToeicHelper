@@ -5,7 +5,7 @@ import Charts
 /// và biểu đồ cột 7 ngày gần nhất. Dữ liệu lấy từ ProgressStore (local-first); nếu GET /me/stats
 /// thành công thì ưu tiên hiển thị số liệu server (đầy đủ hơn, tính cả các thiết bị khác).
 struct ListeningStatsView: View {
-    @ObservedObject private var progressStore = ProgressStore.shared
+    @EnvironmentObject private var progressStore: ProgressStore
     @State private var remoteStats: ListeningStats?
     @State private var isLoading = false
 
@@ -150,4 +150,5 @@ struct ListeningStatsView: View {
     NavigationStack {
         ListeningStatsView()
     }
+    .environmentObject(ProgressStore.shared)
 }

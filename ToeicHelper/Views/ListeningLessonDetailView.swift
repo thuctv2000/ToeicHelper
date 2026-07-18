@@ -22,7 +22,7 @@ struct ListeningLessonDetailView: View {
     /// Vị trí (sentence.position) các câu để seed phiên shadowing khi bắc cầu từ Chép chính tả.
     @State private var shadowingInitialPositions: [Int]?
 
-    private let store = ListeningStore.shared
+    @EnvironmentObject private var store: ListeningStore
 
     var body: some View {
         Group {
@@ -105,6 +105,7 @@ private struct ListenModeView: View {
     let detail: ListeningLessonDetail
 
     @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var progressStore: ProgressStore
     @StateObject private var player = ListeningAudioPlayer()
     @State private var showTranscript = true
     @State private var playingSentencePosition: Int?
@@ -159,7 +160,7 @@ private struct ListenModeView: View {
                 sessionStart = nil
                 let seconds = min(max(Int(Date.now.timeIntervalSince(start)), 0), 2 * 60 * 60)
                 if seconds > 0 {
-                    ProgressStore.shared.recordActivity(sentences: 0, seconds: seconds)
+                    progressStore.recordActivity(sentences: 0, seconds: seconds)
                 }
             }
         }

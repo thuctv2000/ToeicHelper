@@ -81,7 +81,8 @@ struct PracticeTestView: View {
     @State private var currentIndex = 0
 
     private let questionCountOptions = [5, 10, 20]
-    private let store = ListeningStore.shared
+    @EnvironmentObject private var store: ListeningStore
+    @EnvironmentObject private var progressStore: ProgressStore
     private let historyStore = PracticeTestHistoryStore.shared
 
     var body: some View {
@@ -274,7 +275,7 @@ struct PracticeTestView: View {
         historyStore.save(result)
         history = historyStore.load()
 
-        ProgressStore.shared.recordActivity(sentences: questions.count, seconds: 0)
+        progressStore.recordActivity(sentences: questions.count, seconds: 0)
 
         stage = .result
     }
@@ -603,4 +604,6 @@ final class PracticeTestHistoryStore {
     NavigationStack {
         PracticeTestView()
     }
+    .environmentObject(ListeningStore.shared)
+    .environmentObject(ProgressStore.shared)
 }

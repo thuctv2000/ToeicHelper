@@ -14,8 +14,8 @@ struct ListeningLessonListView: View {
     @State private var errorMessage: String?
 
     private let pageSize = 20
-    private let store = ListeningStore.shared
-    @ObservedObject private var progressStore = ProgressStore.shared
+    @EnvironmentObject private var store: ListeningStore
+    @EnvironmentObject private var progressStore: ProgressStore
 
     init(topic: String, initialLevel: ListeningLevel? = nil) {
         self.topic = topic
@@ -209,4 +209,6 @@ struct ListeningLessonListView: View {
     NavigationStack {
         ListeningLessonListView(topic: "office")
     }
+    .environmentObject(ListeningStore.shared)
+    .environmentObject(ProgressStore.shared)
 }

@@ -13,7 +13,7 @@ enum DateFilter: String, CaseIterable {
 struct ContentView: View {
     let userID: String
 
-    @ObservedObject private var auth = AuthService.shared
+    @EnvironmentObject private var auth: AuthService
     @ObservedObject private var router = DeepLinkRouter.shared
 
     @Environment(\.modelContext) private var modelContext
@@ -315,4 +315,5 @@ struct ContentView: View {
 #Preview {
     ContentView(userID: "preview-user")
         .modelContainer(for: Vocabulary.self, inMemory: true)
+        .environmentObject(AuthService.shared)
 }

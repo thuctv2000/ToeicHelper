@@ -4,6 +4,7 @@ import SwiftUI
 /// và cho phép đăng nhập / đăng xuất.
 struct AccountView: View {
     @ObservedObject var auth: AuthService
+    @EnvironmentObject private var progressStore: ProgressStore
     @ObservedObject private var notificationService = NotificationService.shared
     @State private var showingSignIn = false
     @State private var showingDeleteConfirm = false
@@ -165,7 +166,7 @@ struct AccountView: View {
             return
         }
 
-        ProgressStore.shared.clearLocal()
+        progressStore.clearLocal()
         ListeningCache.shared.clear()
         ListeningAudioCache.shared.clear()
     }
@@ -213,4 +214,5 @@ struct AccountView: View {
 
 #Preview {
     AccountView(auth: AuthService.shared)
+        .environmentObject(ProgressStore.shared)
 }

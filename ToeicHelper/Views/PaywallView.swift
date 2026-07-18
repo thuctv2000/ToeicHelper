@@ -5,7 +5,7 @@ import StoreKit
 /// Trình bày dạng sheet từ các điểm chạm trong app (vd. luyện Shadowing).
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var entitlementStore = EntitlementStore.shared
+    @EnvironmentObject private var entitlementStore: EntitlementStore
 
     private static let privacyPolicyURL = URL(string: "https://zipmaster.cc/toeichelper/privacy.html")!
     private static let termsOfUseURL = URL(string: "https://zipmaster.cc/toeichelper/terms.html")!
@@ -84,4 +84,5 @@ struct PaywallView: View {
 
 #Preview {
     PaywallView()
+        .environmentObject(EntitlementStore.shared)
 }

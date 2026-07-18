@@ -72,7 +72,7 @@ private struct ShadowingSessionView: View {
     @AppStorage("shadowingShowTranscript") private var showTranscript = true
     @State private var isRequestingPermission = false
     @State private var showEndConfirm = false
-    @ObservedObject private var entitlementStore = EntitlementStore.shared
+    @EnvironmentObject private var entitlementStore: EntitlementStore
     @State private var showPaywall = false
 
     init(
