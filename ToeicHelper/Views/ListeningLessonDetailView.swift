@@ -19,6 +19,8 @@ struct ListeningLessonDetailView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var mode: ListeningDetailMode = .listen
+    /// Vị trí (sentence.position) các câu để seed phiên shadowing khi bắc cầu từ Chép chính tả.
+    @State private var shadowingInitialPositions: [Int]?
 
     private let store = ListeningStore.shared
 
@@ -54,9 +56,19 @@ struct ListeningLessonDetailView: View {
             case .listen:
                 ListenModeView(detail: detail)
             case .dictation:
-                DictationModeView(detail: detail)
+                DictationModeView(detail: detail, onShadowingRequest: { positions in
+                    shadowingInitialPositions = positions
+                    mode = .shadowing
+                })
             case .shadowing:
-                ShadowingModeView(detail: detail)
+                ShadowingModeView(detail: detail, initialPositions: shadowingInitialPositions)
+            }
+        }
+        // Khi rời khỏi Shadowing (đổi mode thủ công), bỏ danh sách câu bắc cầu để lần sau
+        // vào Shadowing bằng picker sẽ luyện toàn bài thay vì lặp lại các câu cũ.
+        .onChange(of: mode) { _, newMode in
+            if newMode != .shadowing {
+                shadowingInitialPositions = nil
             }
         }
     }
@@ -418,6 +430,26 @@ enum VocabFlashcardHelper {
         }
         try? modelContext.save()
     }
+
+    /// Đã có FlashCard cho một từ tiếng Anh bất kỳ (không nhất thiết thuộc `detail.vocab`) chưa.
+    static func isWordAdded(_ english: String, modelContext: ModelContext) -> Bool {
+        let name = studySetName
+        let lower = english.lowercased()
+        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
+        guard let set = try? modelContext.fetch(descriptor).first else { return false }
+        return set.cards.contains { $0.english.lowercased() == lower }
+    }
+
+    /// Thêm một từ tiếng Anh tuỳ ý (kèm nghĩa đã tra) vào bộ Flash Cards dùng chung.
+    static func addWord(english: String, vietnamese: String, phonetic: String = "", modelContext: ModelContext) {
+        let set = findOrCreateStudySet(modelContext: modelContext)
+        let lower = english.lowercased()
+        guard !set.cards.contains(where: { $0.english.lowercased() == lower }) else { return }
+        let card = FlashCard(english: english, vietnamese: vietnamese, phonetic: phonetic)
+        modelContext.insert(card)
+        card.studySet = set
+        try? modelContext.save()
+    }
 }
 
 /// Nút thêm 1 từ vựng vào Flash Cards; hiển thị dấu tick nếu đã có sẵn trong bộ.
@@ -441,6 +473,126 @@ private struct VocabAddButton: View {
     }
 }
 
+// MARK: - Sổ từ nghe sai
+
+/// Một từ người dùng nghe sai trong bài chép chính tả (dạng gốc + số lần sai).
+private struct WrongWordEntry: Identifiable {
+    let word: String        // dạng gốc trong đáp án
+    let normalized: String  // dạng normalize để dedupe/so khớp vocab
+    let count: Int          // số lần sai
+    var id: String { normalized }
+}
+
+/// Section "Từ bạn nghe sai" trong tổng kết: liệt kê từ sai, cho thêm vào Flash Cards
+/// (dùng nghĩa có sẵn nếu trùng vocab bài, ngược lại tra nghĩa qua TranslationService).
+private struct WrongWordsSection: View {
+    let entries: [WrongWordEntry]
+    let vocab: [ListeningVocab]
+    let modelContext: ModelContext
+
+    /// Ký tự dấu câu cần cắt ở hai đầu để lấy từ tiếng Anh sạch cho flashcard.
+    private static let trimPunctuation = CharacterSet(charactersIn: ".,!?;:\"'()[]{}…")
+
+    @State private var added: Set<String> = []
+    @State private var adding: Set<String> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Từ bạn nghe sai")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    Task { await addAll() }
+                } label: {
+                    Label("Thêm tất cả", systemImage: "plus.rectangle.on.folder")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .disabled(entries.allSatisfy { added.contains($0.normalized) })
+            }
+            ForEach(entries) { entry in
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.word)
+                            .font(.body.weight(.medium))
+                        Text("Sai \(entry.count) lần")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    trailing(entry)
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+        .onAppear(perform: syncAdded)
+    }
+
+    @ViewBuilder
+    private func trailing(_ entry: WrongWordEntry) -> some View {
+        if added.contains(entry.normalized) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        } else if adding.contains(entry.normalized) {
+            ProgressView()
+        } else {
+            Button {
+                Task { await add(entry) }
+            } label: {
+                Image(systemName: "plus.circle")
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Đánh dấu các từ đã có sẵn trong bộ Flash Cards (từ phiên trước) để hiện checkmark.
+    private func syncAdded() {
+        for entry in entries {
+            let english = cleanEnglish(entry.word)
+            if VocabFlashcardHelper.isWordAdded(english, modelContext: modelContext) {
+                added.insert(entry.normalized)
+            }
+        }
+    }
+
+    private func cleanEnglish(_ word: String) -> String {
+        word.trimmingCharacters(in: Self.trimPunctuation)
+    }
+
+    private func add(_ entry: WrongWordEntry) async {
+        guard !added.contains(entry.normalized), !adding.contains(entry.normalized) else { return }
+        adding.insert(entry.normalized)
+        defer { adding.remove(entry.normalized) }
+
+        // Trùng từ vựng của bài -> dùng luôn nghĩa/phiên âm có sẵn.
+        if let match = vocab.first(where: { DictationScorer.normalize($0.word) == entry.normalized }) {
+            VocabFlashcardHelper.add(match, modelContext: modelContext)
+            added.insert(entry.normalized)
+            return
+        }
+
+        let english = cleanEnglish(entry.word)
+        var meaning = "(chưa có nghĩa)"
+        if let translated = try? await TranslationService.shared.translate(word: english),
+           !translated.trimmingCharacters(in: .whitespaces).isEmpty {
+            meaning = translated
+        }
+        VocabFlashcardHelper.addWord(english: english, vietnamese: meaning, modelContext: modelContext)
+        added.insert(entry.normalized)
+    }
+
+    private func addAll() async {
+        for entry in entries where !added.contains(entry.normalized) {
+            await add(entry)
+        }
+    }
+}
+
 // MARK: - Dictation mode
 
 /// Trạng thái đã lưu cho một câu: input người dùng gõ, kết quả chấm (nếu đã kiểm tra/xem đáp án),
@@ -448,14 +600,18 @@ private struct VocabAddButton: View {
 /// không mất dữ liệu và không đếm điểm trùng lặp.
 private struct DictationSentenceState {
     var userInput: String = ""
-    var results: [DictationWordResult]?
-    var userResults: [DictationUserWordResult]?
+    var results: [DictationDetailedWordResult]?
+    var userResults: [DictationDetailedUserWordResult]?
     var revealed = false
     var hintLevel = 0   // 0 = tắt, 1 = số từ, 2 = + chữ cái đầu
+    /// Chỉ số các từ trong câu người dùng đã tap để lộ nguyên từ (gợi ý theo từng từ).
+    var revealedWordIndices: Set<Int> = []
 }
 
 private struct DictationModeView: View {
     let detail: ListeningLessonDetail
+    /// Gọi khi người dùng muốn luyện Shadowing các câu chưa đúng; truyền danh sách sentence.position.
+    var onShadowingRequest: (([Int]) -> Void)?
 
     @Environment(\.modelContext) private var modelContext
     @StateObject private var player = ListeningAudioPlayer()
@@ -487,8 +643,9 @@ private struct DictationModeView: View {
         return sentences[currentIndex]
     }
 
-    init(detail: ListeningLessonDetail) {
+    init(detail: ListeningLessonDetail, onShadowingRequest: (([Int]) -> Void)? = nil) {
         self.detail = detail
+        self.onShadowingRequest = onShadowingRequest
         _states = State(initialValue: Array(repeating: DictationSentenceState(), count: detail.sentences.count))
         _resultsStore = StateObject(wrappedValue: DictationResultsStore(lessonID: detail.id))
     }
@@ -677,34 +834,57 @@ private struct DictationModeView: View {
         }
     }
 
+    @ViewBuilder
     private func hintView(_ sentence: ListeningSentence) -> some View {
         let level = states[currentIndex].hintLevel
-        return Group {
-            if level > 0 {
-                Text(hintText(for: sentence, level: level))
-                    .font(.body.monospaced())
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        if level > 0 {
+            let words = DictationScorer.words(from: sentence.textDisplay)
+            let revealed = states[currentIndex].revealedWordIndices
+            FlowLayout(spacing: 8) {
+                ForEach(Array(words.enumerated()), id: \.offset) { index, word in
+                    let isRevealed = revealed.contains(index)
+                    Button {
+                        revealWord(index)
+                    } label: {
+                        Text(hintChipText(word: word, level: level, revealed: isRevealed))
+                            .font(.body.monospaced())
+                            .foregroundStyle(isRevealed ? .primary : .secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                (isRevealed ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)),
+                                in: .rect(cornerRadius: 6, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isRevealed)
+                    .accessibilityLabel(isRevealed ? word : "Lộ từ số \(index + 1)")
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    /// Sinh chuỗi gợi ý: level 1 hiện số ký tự dưới dạng gạch dưới, level 2 thêm chữ cái đầu.
-    private func hintText(for sentence: ListeningSentence, level: Int) -> String {
-        let words = DictationScorer.words(from: sentence.textDisplay)
-        return words.map { word in
-            // Chỉ đếm ký tự chữ/số làm gạch dưới, bỏ dấu câu (vd "world!" -> 5 gạch, không phải 6).
-            let core = word.filter { $0.isLetter || $0.isNumber }
-            let count = max(core.count, 1)
-            guard level >= 2, let first = core.first else {
-                return String(repeating: "_", count: count)
-            }
-            let rest = String(repeating: "_", count: max(count - 1, 0))
-            return "\(first)\(rest)"
-        }.joined(separator: " ")
+    /// Sinh chuỗi gợi ý cho một ô từ: từ đã tap thì lộ nguyên từ; nếu chưa, level 1 hiện số ký tự
+    /// dưới dạng gạch dưới, level 2 thêm chữ cái đầu.
+    private func hintChipText(word: String, level: Int, revealed: Bool) -> String {
+        if revealed { return word }
+        // Chỉ đếm ký tự chữ/số làm gạch dưới, bỏ dấu câu (vd "world!" -> 5 gạch, không phải 6).
+        let core = word.filter { $0.isLetter || $0.isNumber }
+        let count = max(core.count, 1)
+        guard level >= 2, let first = core.first else {
+            return String(repeating: "_", count: count)
+        }
+        let rest = String(repeating: "_", count: max(count - 1, 0))
+        return "\(first)\(rest)"
     }
 
-    private func resultView(_ results: [DictationWordResult], userResults: [DictationUserWordResult]?) -> some View {
+    /// Đánh dấu một từ trong câu hiện tại đã được tap để lộ nguyên từ.
+    private func revealWord(_ index: Int) {
+        states[currentIndex].revealedWordIndices.insert(index)
+    }
+
+    private func resultView(_ results: [DictationDetailedWordResult], userResults: [DictationDetailedUserWordResult]?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Đáp án")
@@ -716,6 +896,9 @@ private struct DictationModeView: View {
                         case .correct(let word):
                             Text(word)
                                 .foregroundStyle(.green)
+                        case .nearMiss(let word, _):
+                            Text(word)
+                                .foregroundStyle(.orange)
                         case .wrong(let word):
                             Text(word)
                                 .foregroundStyle(.red)
@@ -735,6 +918,9 @@ private struct DictationModeView: View {
                             case .matched(let word):
                                 Text(word)
                                     .foregroundStyle(.green)
+                            case .nearMiss(let word):
+                                Text(word)
+                                    .foregroundStyle(.orange)
                             case .wrong(let word):
                                 Text(word)
                                     .foregroundStyle(.red)
@@ -818,11 +1004,11 @@ private struct DictationModeView: View {
         sentences.count > 0 && attemptedTotal == sentences.count
     }
 
-    /// Các câu chưa đúng 100% (đã có kết quả nhưng còn từ sai).
+    /// Các câu chưa đúng 100% (đã có kết quả nhưng còn từ chưa đúng thật — sai hoặc gần đúng).
     private var incorrectIndices: [Int] {
         sentences.indices.filter { index in
             guard let results = states[index].results, !results.isEmpty else { return false }
-            return results.contains { if case .wrong = $0 { return true } else { return false } }
+            return results.contains { if case .correct = $0 { return false } else { return true } }
         }
     }
 
@@ -835,6 +1021,39 @@ private struct DictationModeView: View {
 
     private var totalPercent: Int {
         sentences.isEmpty ? 0 : Int((Double(correctTotal) / Double(sentences.count) * 100).rounded())
+    }
+
+    /// Các stop word phổ biến bị loại khỏi "sổ từ nghe sai" (không đáng thêm vào flashcard).
+    private static let stopWords: Set<String> = [
+        "a", "an", "the", "is", "are", "was", "were", "am", "be", "been", "being",
+        "to", "of", "in", "on", "at", "by", "for", "with", "as", "from", "into", "up",
+        "and", "or", "but", "if", "so", "than", "then",
+        "it", "its", "that", "this", "these", "those", "there", "here",
+        "he", "she", "they", "we", "you", "him", "her", "them", "us", "his", "our", "your",
+        "do", "did", "does", "has", "had", "have", "will", "would", "can", "could",
+        "not", "no", "yes", "out", "off"
+    ]
+
+    /// Từ người dùng nghe sai gom từ mọi câu đã chấm (chỉ .wrong): dạng gốc trong đáp án,
+    /// dedupe theo normalize, bỏ từ ≤ 2 ký tự và stop words, kèm số lần sai.
+    private var wrongWordEntries: [WrongWordEntry] {
+        var order: [String] = []
+        var display: [String: String] = [:]
+        var counts: [String: Int] = [:]
+        for state in states {
+            guard let results = state.results else { continue }
+            for result in results {
+                guard case .wrong(let word) = result else { continue }
+                let norm = DictationScorer.normalize(word)
+                guard norm.count > 2, !Self.stopWords.contains(norm) else { continue }
+                if display[norm] == nil {
+                    display[norm] = word
+                    order.append(norm)
+                }
+                counts[norm, default: 0] += 1
+            }
+        }
+        return order.map { WrongWordEntry(word: display[$0] ?? $0, normalized: $0, count: counts[$0] ?? 1) }
     }
 
     private var summaryCard: some View {
@@ -881,6 +1100,25 @@ private struct DictationModeView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+
+                #if os(iOS)
+                if onShadowingRequest != nil {
+                    Button {
+                        let positions = incorrect.map { sentences[$0].position }
+                        onShadowingRequest?(positions)
+                    } label: {
+                        Label("Shadowing câu sai", systemImage: "waveform.badge.mic")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
+                #endif
+            }
+
+            let wrongWords = wrongWordEntries
+            if !wrongWords.isEmpty {
+                WrongWordsSection(entries: wrongWords, vocab: detail.vocab, modelContext: modelContext)
             }
 
             Button {
@@ -933,7 +1171,7 @@ private struct DictationModeView: View {
             guard let rec = resultsStore.result(for: index) else { continue }
             states[index].userInput = rec.userInput
             states[index].revealed = rec.revealed
-            let scored = DictationScorer.scoreWithUserSide(userInput: rec.userInput, expected: sentences[index].textDisplay)
+            let scored = DictationScorer.scoreDetailed(userInput: rec.userInput, expected: sentences[index].textDisplay)
             states[index].results = scored.results
             states[index].userResults = scored.userResults
         }
@@ -982,7 +1220,7 @@ private struct DictationModeView: View {
 
     private func submit() {
         guard let sentence = currentSentence, states[currentIndex].results == nil else { return }
-        let scored = DictationScorer.scoreWithUserSide(userInput: userInput, expected: sentence.textDisplay)
+        let scored = DictationScorer.scoreDetailed(userInput: userInput, expected: sentence.textDisplay)
         states[currentIndex].results = scored.results
         states[currentIndex].userResults = scored.userResults
         states[currentIndex].userInput = userInput
@@ -1015,7 +1253,7 @@ private struct DictationModeView: View {
     private func reveal() {
         states[currentIndex].revealed = true
         if states[currentIndex].results == nil, let sentence = currentSentence {
-            let scored = DictationScorer.scoreWithUserSide(userInput: userInput, expected: sentence.textDisplay)
+            let scored = DictationScorer.scoreDetailed(userInput: userInput, expected: sentence.textDisplay)
             states[currentIndex].results = scored.results
             states[currentIndex].userResults = scored.userResults
             states[currentIndex].userInput = userInput
