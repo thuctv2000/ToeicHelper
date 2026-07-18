@@ -15,6 +15,7 @@ enum ListeningTopicCatalog {
         "commercial": ListeningTopicInfo(displayName: "Quảng cáo", systemImage: "tv.fill", tint: .pink),
         "customer-service": ListeningTopicInfo(displayName: "Chăm sóc khách hàng", systemImage: "headset", tint: .teal),
         "daily-life": ListeningTopicInfo(displayName: "Đời sống hàng ngày", systemImage: "house.fill", tint: .brown),
+        "drills": ListeningTopicInfo(displayName: "Luyện chuyên đề", systemImage: "target", tint: .red),
         "education": ListeningTopicInfo(displayName: "Giáo dục", systemImage: "graduationcap.fill", tint: .indigo),
         "health": ListeningTopicInfo(displayName: "Sức khoẻ", systemImage: "cross.case.fill", tint: .red),
         "housing": ListeningTopicInfo(displayName: "Nhà ở", systemImage: "building.2.fill", tint: .brown),
