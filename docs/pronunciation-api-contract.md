@@ -15,8 +15,10 @@ không chặn release client.
 POST /api/v1/me/pronunciation/assess
 ```
 
-Cùng base URL với các endpoint `/me/*` khác của backend Listening hiện có (client đọc base URL
-từ `UserDefaults["listeningAPIBaseURL"]`, mặc định `http://localhost:8080` khi phát triển).
+Cùng base URL với các endpoint `/me/*` khác của backend Listening hiện có. Client lấy base URL
+qua `APIConfig.baseURL` ([APIConfig.swift](../ToeicHelper/Services/APIConfig.swift)): mặc định theo
+build config — DEBUG → `http://localhost:8080`, RELEASE → `https://toeic-api.zipmaster.cc` — và có
+thể override runtime bằng `UserDefaults["listeningAPIBaseURL"]` (giá trị này thắng mặc định).
 
 ## Auth
 
