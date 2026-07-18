@@ -47,6 +47,7 @@ final class ToeicHelperAppDelegate: NSObject, UIApplicationDelegate {
 struct ToeicHelperApp: App {
     @StateObject private var auth = AuthService.shared
     @StateObject private var deepLinkRouter = DeepLinkRouter.shared
+    private let deps = AppDependencies.live()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppAppearance.defaultsKey) private var appearanceRaw: String = AppAppearance.system.rawValue
     @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding: Bool = false
@@ -82,6 +83,11 @@ struct ToeicHelperApp: App {
                 }
             }
             .environmentObject(deepLinkRouter)
+            .environment(\.deps, deps)
+            .environmentObject(deps.auth)
+            .environmentObject(deps.entitlements)
+            .environmentObject(deps.progress)
+            .environmentObject(deps.listeningStore)
             .onOpenURL { url in
                 deepLinkRouter.handle(url: url)
             }
