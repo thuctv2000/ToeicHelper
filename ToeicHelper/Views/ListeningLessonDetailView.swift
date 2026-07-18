@@ -459,13 +459,24 @@ private struct DictationModeView: View {
 
     @Environment(\.modelContext) private var modelContext
     @StateObject private var player = ListeningAudioPlayer()
+    @StateObject private var resultsStore: DictationResultsStore
     @State private var currentIndex = 0
     @State private var userInput = ""
     @State private var states: [DictationSentenceState]
+    @State private var didRestore = false
     @State private var finishRecorded = false
     @State private var autoAdvanceTask: Task<Void, Never>?
+    @State private var repeatTask: Task<Void, Never>?
+    /// Token tăng dần mỗi lần bắt đầu phát câu mới; callback phát cũ so token để tự huỷ.
+    @State private var playGeneration = 0
     @State private var sessionStart: Date?
     @FocusState private var inputFocused: Bool
+
+    /// Số lần tự phát lại mỗi câu (1–3). Lưu qua @AppStorage.
+    @AppStorage("dictationRepeatCount") private var repeatCount = 1
+
+    /// Khoảng nghỉ giữa các lần tự phát lại (giây).
+    private static let repeatGapSeconds: UInt64 = 800_000_000
 
     /// Trần thời gian ghi nhận cho một phiên học (chống giá trị bất thường, vd để app mở qua đêm).
     private static let maxSessionSeconds = 2 * 60 * 60
@@ -479,6 +490,7 @@ private struct DictationModeView: View {
     init(detail: ListeningLessonDetail) {
         self.detail = detail
         _states = State(initialValue: Array(repeating: DictationSentenceState(), count: detail.sentences.count))
+        _resultsStore = StateObject(wrappedValue: DictationResultsStore(lessonID: detail.id))
     }
 
     /// Tổng số câu đúng hoàn toàn / tổng số câu đã thử, tính lại từ mảng trạng thái (tránh đếm trùng).
@@ -530,6 +542,10 @@ private struct DictationModeView: View {
                         if !detail.vocab.isEmpty {
                             vocabSection
                         }
+
+                        if allAnswered {
+                            summaryCard
+                        }
                     }
                     .padding()
                     .readableWidth()
@@ -539,12 +555,30 @@ private struct DictationModeView: View {
                     .frame(maxHeight: .infinity)
             }
         }
+        #if os(iOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Button {
+                    playCurrent()
+                } label: {
+                    Label("Nghe lại", systemImage: "arrow.counterclockwise.circle")
+                }
+                Spacer()
+                Button("Kiểm tra") { submit() }
+                    .disabled(currentSentence == nil
+                        || userInput.trimmingCharacters(in: .whitespaces).isEmpty
+                        || states[currentIndex].results != nil)
+            }
+        }
+        #endif
         .onAppear {
             sessionStart = .now
+            restoreFromStore()
             playCurrent()
         }
         .onDisappear {
             autoAdvanceTask?.cancel()
+            cancelRepeat()
             player.stop()
             // Chốt thời gian học còn lại của phiên (nếu bài đã xong thì chỉ tính phần sau khi xong).
             flushStudyTime()
@@ -573,28 +607,55 @@ private struct DictationModeView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.green)
             }
-            let progress = sentences.isEmpty ? 0 : Double(currentIndex) / Double(sentences.count)
+            // Tiến trình theo số câu đã có kết quả / tổng số câu, để làm xong câu cuối là 100%.
+            let progress = sentences.isEmpty ? 0 : Double(attemptedTotal) / Double(sentences.count)
             ProgressView(value: progress)
                 .tint(.accentColor)
         }
     }
 
     private func playbackControls(_ sentence: ListeningSentence) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             Button {
-                player.play(urlString: sentence.audioURL)
+                playCurrent()
             } label: {
                 Label("Nghe lại", systemImage: "arrow.counterclockwise.circle.fill")
                     .font(.title3)
             }
             .buttonStyle(.plain)
 
+            Menu {
+                Picker("Tốc độ phát", selection: $player.playbackRate) {
+                    Text("0.5×").tag(Float(0.5))
+                    Text("0.65×").tag(Float(0.65))
+                    Text("0.8×").tag(Float(0.8))
+                    Text("1×").tag(Float(1.0))
+                }
+            } label: {
+                Label(rateLabel, systemImage: "speedometer")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+
+            Menu {
+                Picker("Tự phát lại", selection: $repeatCount) {
+                    Text("1 lần").tag(1)
+                    Text("2 lần").tag(2)
+                    Text("3 lần").tag(3)
+                }
+            } label: {
+                Label("\(repeatCount)×", systemImage: "repeat")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+
+            Spacer()
+
             if detail.contentType == .conversation, let speaker = detail.speaker(for: sentence.speakerTag) {
                 Text(speaker.tag)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            Spacer()
 
             Button {
                 cycleHint()
@@ -603,6 +664,16 @@ private struct DictationModeView: View {
                     .font(.caption)
             }
             .buttonStyle(.bordered)
+        }
+    }
+
+    /// Nhãn hiển thị cho tốc độ phát hiện tại.
+    private var rateLabel: String {
+        switch player.playbackRate {
+        case 0.5: return "0.5×"
+        case 0.65: return "0.65×"
+        case 0.8: return "0.8×"
+        default: return "1×"
         }
     }
 
@@ -622,10 +693,13 @@ private struct DictationModeView: View {
     private func hintText(for sentence: ListeningSentence, level: Int) -> String {
         let words = DictationScorer.words(from: sentence.textDisplay)
         return words.map { word in
-            guard level >= 2, let first = word.first else {
-                return String(repeating: "_", count: max(word.count, 1))
+            // Chỉ đếm ký tự chữ/số làm gạch dưới, bỏ dấu câu (vd "world!" -> 5 gạch, không phải 6).
+            let core = word.filter { $0.isLetter || $0.isNumber }
+            let count = max(core.count, 1)
+            guard level >= 2, let first = core.first else {
+                return String(repeating: "_", count: count)
             }
-            let rest = String(repeating: "_", count: max(word.count - 1, 0))
+            let rest = String(repeating: "_", count: max(count - 1, 0))
             return "\(first)\(rest)"
         }.joined(separator: " ")
     }
@@ -737,11 +811,168 @@ private struct DictationModeView: View {
         .padding(.top, 8)
     }
 
+    // MARK: - Tổng kết
+
+    /// Đã có kết quả cho toàn bộ câu trong bài.
+    private var allAnswered: Bool {
+        sentences.count > 0 && attemptedTotal == sentences.count
+    }
+
+    /// Các câu chưa đúng 100% (đã có kết quả nhưng còn từ sai).
+    private var incorrectIndices: [Int] {
+        sentences.indices.filter { index in
+            guard let results = states[index].results, !results.isEmpty else { return false }
+            return results.contains { if case .wrong = $0 { return true } else { return false } }
+        }
+    }
+
+    /// Phần trăm đúng của một câu đã có kết quả.
+    private func percent(for index: Int) -> Int {
+        guard let results = states[index].results, !results.isEmpty else { return 0 }
+        let correct = results.reduce(0) { if case .correct = $1 { return $0 + 1 } else { return $0 } }
+        return Int((Double(correct) / Double(results.count) * 100).rounded())
+    }
+
+    private var totalPercent: Int {
+        sentences.isEmpty ? 0 : Int((Double(correctTotal) / Double(sentences.count) * 100).rounded())
+    }
+
+    private var summaryCard: some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 8) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.largeTitle)
+                    .imageScale(.large)
+                    .foregroundStyle(.green)
+                Text("Hoàn thành bài chép")
+                    .font(.title2.weight(.semibold))
+                Text("Điểm: \(correctTotal)/\(sentences.count) câu đúng (\(totalPercent)%)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding()
+            .cardBackground()
+
+            let incorrect = incorrectIndices
+            if !incorrect.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Câu chưa đúng")
+                        .font(.headline)
+                    ForEach(incorrect, id: \.self) { index in
+                        HStack(alignment: .top) {
+                            Text(sentences[index].textDisplay)
+                                .font(.body)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("\(percent(for: index))%")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+                .padding()
+                .cardBackground()
+
+                Button {
+                    retryIncorrect()
+                } label: {
+                    Text("Làm lại câu sai")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+
+            Button {
+                restartAll()
+            } label: {
+                Text("Làm lại từ đầu")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        }
+    }
+
+    /// Reset các câu chưa đúng về rỗng, xoá khỏi store, nhảy tới câu sai đầu tiên.
+    private func retryIncorrect() {
+        let targets = incorrectIndices
+        guard let first = targets.first else { return }
+        for index in targets {
+            states[index] = DictationSentenceState()
+            resultsStore.clear(position: index)
+        }
+        autoAdvanceTask?.cancel()
+        currentIndex = first
+        userInput = ""
+        inputFocused = false
+        playCurrent()
+    }
+
+    /// Reset toàn bộ bài về rỗng và quay lại câu đầu.
+    private func restartAll() {
+        for index in sentences.indices {
+            states[index] = DictationSentenceState()
+            resultsStore.clear(position: index)
+        }
+        autoAdvanceTask?.cancel()
+        currentIndex = 0
+        userInput = ""
+        inputFocused = false
+        playCurrent()
+    }
+
     // MARK: - Actions
+
+    /// Khôi phục input + kết quả đã chấm từ store (một lần khi vào màn hình). Kết quả từng câu
+    /// được tính lại từ `userInput` đã lưu để dựng lại phần đối chiếu đáp án.
+    private func restoreFromStore() {
+        guard !didRestore else { return }
+        didRestore = true
+        for index in sentences.indices {
+            guard let rec = resultsStore.result(for: index) else { continue }
+            states[index].userInput = rec.userInput
+            states[index].revealed = rec.revealed
+            let scored = DictationScorer.scoreWithUserSide(userInput: rec.userInput, expected: sentences[index].textDisplay)
+            states[index].results = scored.results
+            states[index].userResults = scored.userResults
+        }
+        userInput = states[currentIndex].userInput
+        // Nếu khôi phục thấy bài đã hoàn tất trước đó thì không ghi nhận lại điểm hoàn thành.
+        if sentences.count > 0, attemptedTotal == sentences.count {
+            finishRecorded = true
+        }
+    }
 
     private func playCurrent() {
         guard let sentence = currentSentence else { return }
-        player.play(urlString: sentence.audioURL)
+        // Bắt đầu một chu kỳ phát mới: vô hiệu hoá mọi callback/loop cũ bằng token thế hệ.
+        repeatTask?.cancel()
+        repeatTask = nil
+        playGeneration += 1
+        let count = max(1, min(repeatCount, 3))
+        playRepeat(urlString: sentence.audioURL, remaining: count, generation: playGeneration)
+    }
+
+    /// Phát câu, và khi xong (nếu vẫn cùng thế hệ) hẹn lần phát kế tiếp sau `repeatGapSeconds`.
+    private func playRepeat(urlString: String, remaining: Int, generation: Int) {
+        guard generation == playGeneration, remaining > 0 else { return }
+        player.play(urlString: urlString) {
+            guard generation == playGeneration, remaining - 1 > 0 else { return }
+            repeatTask?.cancel()
+            repeatTask = Task {
+                try? await Task.sleep(nanoseconds: Self.repeatGapSeconds)
+                guard !Task.isCancelled, generation == playGeneration else { return }
+                playRepeat(urlString: urlString, remaining: remaining - 1, generation: generation)
+            }
+        }
+    }
+
+    /// Dừng mọi chu kỳ tự phát lại đang chạy (khi chuyển câu / rời màn hình).
+    private func cancelRepeat() {
+        repeatTask?.cancel()
+        repeatTask = nil
+        playGeneration += 1
     }
 
     private func cycleHint() {
@@ -756,6 +987,13 @@ private struct DictationModeView: View {
         states[currentIndex].userResults = scored.userResults
         states[currentIndex].userInput = userInput
         inputFocused = false
+        resultsStore.upsert(
+            position: currentIndex,
+            userInput: userInput,
+            correctCount: scored.correctCount,
+            totalCount: scored.totalCount,
+            revealed: states[currentIndex].revealed
+        )
 
         let isFullyCorrect = scored.correctCount == scored.totalCount && scored.totalCount > 0
         if isFullyCorrect {
@@ -782,6 +1020,15 @@ private struct DictationModeView: View {
             states[currentIndex].userResults = scored.userResults
             states[currentIndex].userInput = userInput
         }
+        let results = states[currentIndex].results ?? []
+        let correct = results.reduce(0) { if case .correct = $1 { return $0 + 1 } else { return $0 } }
+        resultsStore.upsert(
+            position: currentIndex,
+            userInput: states[currentIndex].userInput,
+            correctCount: correct,
+            totalCount: results.count,
+            revealed: true
+        )
         checkLessonFinished()
     }
 
@@ -827,7 +1074,8 @@ private struct DictationModeView: View {
 
     /// Khi người dùng đã có kết quả cho câu cuối cùng, ghi nhận điểm hoàn thành bài học.
     private func checkLessonFinished() {
-        guard !finishRecorded, currentIndex == sentences.count - 1, states[currentIndex].results != nil else { return }
+        // Bắn khi TẤT CẢ câu đã có kết quả, bất kể đang đứng ở câu nào.
+        guard !finishRecorded, sentences.count > 0, attemptedTotal == sentences.count else { return }
         finishRecorded = true
         let scorePercent = attemptedTotal > 0 ? (Double(correctTotal) / Double(attemptedTotal)) * 100 : 0
         ProgressStore.shared.recordLessonFinished(
