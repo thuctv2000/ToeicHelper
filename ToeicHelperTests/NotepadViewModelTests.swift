@@ -7,7 +7,7 @@ struct NotepadViewModelTests {
 
     // MARK: - Mocks
 
-    struct MockTranslator: NotepadTranslating {
+    struct MockTranslator: TranslationProviding {
         var translation: String = "bản dịch"
         var phonetic: String = "/test/"
         var translateError: Error?
@@ -62,8 +62,8 @@ struct NotepadViewModelTests {
     ) -> NotepadViewModel {
         let vocab = vocab ?? MockVocabularyRepository()
         let flash = flash ?? MockFlashCardRepository()
-        let vm = NotepadViewModel(translator: translator)
-        vm.configure(vocabRepository: vocab, flashCardRepository: flash)
+        let vm = NotepadViewModel()
+        vm.configure(translator: translator, vocabRepository: vocab, flashCardRepository: flash)
         return vm
     }
 

@@ -19,10 +19,6 @@ struct DictionaryEntry: Decodable {
 }
 
 actor TranslationService: TranslationProviding {
-    /// Còn `.shared` tạm cho các call-site tầng từ vựng (AddVocabularyView...) thuộc Đợt 4;
-    /// tầng Listening (Đợt 5) đã inject qua `TranslationProviding`. Xoá hẳn khi Đợt 4 gỡ nốt.
-    static let shared = TranslationService()
-
     func translate(word: String) async throws -> String {
         let encoded = word.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? word
         let urlString = "https://api.mymemory.translated.net/get?q=\(encoded)&langpair=en|vi"

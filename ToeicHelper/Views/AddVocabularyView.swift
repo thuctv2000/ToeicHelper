@@ -5,7 +5,7 @@ struct NotepadView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.deps) private var deps
 
-    @State private var viewModel = NotepadViewModel(translator: TranslationService.shared)
+    @State private var viewModel = NotepadViewModel()
 
     var body: some View {
         Form {
@@ -106,6 +106,7 @@ struct NotepadView: View {
         .animation(.default, value: viewModel.duplicateMessage)
         .onAppear {
             viewModel.configure(
+                translator: deps.translator,
                 vocabRepository: deps.makeVocabularyRepository(modelContext),
                 flashCardRepository: deps.makeFlashCardRepository(modelContext)
             )

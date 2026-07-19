@@ -1,14 +1,5 @@
 import Foundation
 
-/// Nguồn tra nghĩa/phiên âm cho Notepad. Rút protocol mỏng để test `NotepadViewModel`
-/// bằng translator giả mà không đụng `TranslationService`.
-protocol NotepadTranslating: Sendable {
-    func translate(word: String) async throws -> String
-    func fetchPhonetic(word: String) async throws -> String
-}
-
-extension TranslationService: NotepadTranslating {}
-
 /// ViewModel cho màn Notepad: tra nghĩa (qua translator inject) + lưu từ / lưu kèm Flashcard
 /// (qua repository). View chỉ bind field và gọi hành động.
 @MainActor
@@ -23,8 +14,8 @@ final class NotepadViewModel {
     var savedMessage: String?
     var duplicateMessage: String?
 
-    private let translator: any NotepadTranslating
-    /// Repos cần `ModelContext` (chỉ có ở environment), nên inject sau init qua `configure`.
+    /// Translator + repos cần environment (`deps`, `modelContext`), nên inject sau init qua `configure`.
+    private var translator: (any TranslationProviding)?
     private var vocabRepository: (any VocabularyRepository)?
     private var flashCardRepository: (any FlashCardRepository)?
 
@@ -35,18 +26,20 @@ final class NotepadViewModel {
             && !vietnamese.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    init(translator: any NotepadTranslating) {
+    /// Gắn translator + repository (dựng từ `deps`/`modelContext` ở view). Gọi trong `onAppear`.
+    func configure(
+        translator: any TranslationProviding,
+        vocabRepository: any VocabularyRepository,
+        flashCardRepository: any FlashCardRepository
+    ) {
         self.translator = translator
-    }
-
-    /// Gắn repository (dựng từ `modelContext` ở view). Gọi trong `onAppear`.
-    func configure(vocabRepository: any VocabularyRepository, flashCardRepository: any FlashCardRepository) {
         self.vocabRepository = vocabRepository
         self.flashCardRepository = flashCardRepository
     }
 
     /// Tra nghĩa tiếng Việt + phiên âm IPA song song.
     func lookup() async {
+        guard let translator else { return }
         isLoading = true
         errorMessage = nil
         savedMessage = nil
