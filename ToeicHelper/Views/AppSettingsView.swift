@@ -41,6 +41,7 @@ private enum ConnectionCheckResult: Equatable {
 
 /// Màn hình "Cài đặt chung": cấu hình máy chủ API, phát audio, bộ nhớ đệm, giao diện và thông tin ứng dụng.
 struct AppSettingsView: View {
+    @Environment(\.deps) private var deps
     private static let defaultBaseURL = "http://localhost:8080"
     private static let baseURLKey = "listeningAPIBaseURL"
     private static let autoPlayKey = "listeningAutoPlay"
@@ -80,7 +81,7 @@ struct AppSettingsView: View {
         .alert("Xoá cache audio?", isPresented: $showingClearAudioAlert) {
             Button("Huỷ", role: .cancel) {}
             Button("Xoá", role: .destructive) {
-                ListeningAudioCache.shared.clear()
+                deps.audioCache.clear()
                 refreshCacheSizes()
             }
         } message: {
@@ -89,7 +90,7 @@ struct AppSettingsView: View {
         .alert("Xoá cache dữ liệu?", isPresented: $showingClearDataAlert) {
             Button("Huỷ", role: .cancel) {}
             Button("Xoá", role: .destructive) {
-                ListeningCache.shared.clear()
+                deps.listeningCache.clear()
                 refreshCacheSizes()
             }
         } message: {
@@ -244,8 +245,8 @@ struct AppSettingsView: View {
     }
 
     private func refreshCacheSizes() {
-        let audioCache = ListeningAudioCache.shared
-        let jsonCache = ListeningCache.shared
+        let audioCache = deps.audioCache
+        let jsonCache = deps.listeningCache
         Task.detached(priority: .utility) {
             let audioSize = audioCache.totalSize()
             let jsonSize = jsonCache.totalSize()

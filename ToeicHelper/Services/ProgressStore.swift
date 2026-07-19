@@ -58,20 +58,26 @@ struct ListeningStats: Codable {
 /// chân lý duy nhất.
 @MainActor
 final class ProgressStore: ObservableObject {
-    static let shared = ProgressStore()
-
     @Published private(set) var lessonProgress: [String: LessonProgress] = [:]
     @Published private(set) var dailyActivity: [String: DailyActivity] = [:]
 
     private let fileManager = FileManager.default
     private let fileURL: URL
-    private let api = ListeningAPIClient.shared
+    private let reporter: ProgressReporting
 
-    private init() {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = appSupport.appendingPathComponent("Listening", isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("progress.json")
+    /// Không còn singleton: nhận phần network (`ProgressReporting`) qua init để mock được trong test;
+    /// `fileURL` inject được (nil = file `progress.json` cũ trong Application Support/Listening —
+    /// giữ nguyên schema/đường dẫn để dữ liệu người dùng cũ đọc lên bình thường).
+    init(reporter: ProgressReporting, fileURL: URL? = nil) {
+        self.reporter = reporter
+        if let fileURL {
+            self.fileURL = fileURL
+        } else {
+            let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            let directory = appSupport.appendingPathComponent("Listening", isDirectory: true)
+            try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            self.fileURL = directory.appendingPathComponent("progress.json")
+        }
         load()
     }
 
@@ -154,7 +160,7 @@ final class ProgressStore: ObservableObject {
         }
 
         do {
-            let remote = try await api.fetchMyProgress()
+            let remote = try await reporter.fetchMyProgress()
             mergeRemote(remote)
         } catch {
             // Không có mạng / backend 503: giữ nguyên dữ liệu local.
@@ -237,7 +243,7 @@ final class ProgressStore: ObservableObject {
 
     private func pushLessonProgress(_ record: LessonProgress) async {
         do {
-            try await api.putProgress(
+            try await reporter.putProgress(
                 lessonID: record.lessonID,
                 completedSentences: record.completedSentences,
                 totalSentences: record.totalSentences,
@@ -250,7 +256,7 @@ final class ProgressStore: ObservableObject {
 
     private func pushActivity(dateKey: String, activity: DailyActivity) async {
         do {
-            try await api.postActivity(date: dateKey, sentencesCompleted: activity.sentences, secondsListened: activity.seconds)
+            try await reporter.postActivity(date: dateKey, sentencesCompleted: activity.sentences, secondsListened: activity.seconds)
         } catch {
             // Bỏ qua lỗi mạng/503.
         }

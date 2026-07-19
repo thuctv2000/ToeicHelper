@@ -24,6 +24,9 @@ final class ShadowingEngine: ObservableObject {
     private let speech: SpeechRecognitionService
     private let scorer: PronunciationScoring
     private let resultsStore: ShadowingResultsStore
+    /// Ghi nhận hoạt động học khi kết thúc phiên (tham số: số câu, số giây).
+    /// Caller nối vào `ProgressStore.recordActivity` — inject closure để engine không ôm singleton.
+    private let onActivity: (Int, Int) -> Void
     private let positions: [Int]
 
     private var currentIndex = 0
@@ -39,13 +42,15 @@ final class ShadowingEngine: ObservableObject {
         scorer: PronunciationScoring,
         resultsStore: ShadowingResultsStore,
         positions: [Int]? = nil,
-        autoAdvance: Bool = false
+        autoAdvance: Bool = false,
+        onActivity: @escaping (Int, Int) -> Void = { _, _ in }
     ) {
         self.detail = detail
         self.player = player
         self.speech = speech
         self.scorer = scorer
         self.resultsStore = resultsStore
+        self.onActivity = onActivity
         // Seed ngay trong init (chưa có observer nào) để view không phải gán @Published
         // trong onAppear — gán trong vòng cập nhật view gây warning "Publishing changes...".
         self.autoAdvance = autoAdvance
@@ -235,7 +240,7 @@ final class ShadowingEngine: ObservableObject {
         } else {
             seconds = 0
         }
-        ProgressStore.shared.recordActivity(sentences: completedPositions.count, seconds: seconds)
+        onActivity(completedPositions.count, seconds)
         phase = .finished
     }
 

@@ -257,6 +257,6 @@ struct ListeningHomeView: View {
     NavigationStack {
         ListeningHomeView()
     }
-    .environmentObject(ListeningStore.shared)
-    .environmentObject(ProgressStore.shared)
+    .environmentObject(AppDependencies.live().listeningStore)
+    .environmentObject(AppDependencies.live().progress)
 }

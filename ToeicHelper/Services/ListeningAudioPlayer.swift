@@ -37,7 +37,7 @@ final class ListeningAudioPlayer: ObservableObject {
     private var onFinished: (() -> Void)?
     private var lastPlayedURLString: String?
 
-    private let audioCache = ListeningAudioCache.shared
+    private let audioCache: ListeningAudioCache
     private static let rateDefaultsKey = "listeningPlaybackRate"
 
     #if os(iOS)
@@ -51,7 +51,10 @@ final class ListeningAudioPlayer: ObservableObject {
         return stored > 0 ? stored : 1.0
     }
 
-    init() {
+    /// `audioCache` mặc định tạo instance mới — cache chỉ là view lên thư mục Caches chung
+    /// nên nhiều instance vẫn nhất quán; inject được để test/điều khiển từ composition root.
+    init(audioCache: ListeningAudioCache = ListeningAudioCache()) {
+        self.audioCache = audioCache
         #if os(iOS)
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,

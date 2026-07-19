@@ -1,20 +1,33 @@
 import Foundation
 import Combine
 
+/// Nguồn dữ liệu danh mục bài nghe cho UI: cache hiển thị ngay, refresh ngầm, offline fallback.
+/// `ListeningStore` là impl duy nhất hiện tại; protocol tồn tại để tài liệu hoá contract data-layer.
+@MainActor
+protocol ListeningRepository: AnyObject {
+    var topics: [ListeningTopic] { get }
+    func loadTopics(forceRefresh: Bool) async
+    func fetchLessons(topic: String?, level: ListeningLevel?, page: Int, pageSize: Int) async -> (page: ListeningLessonPage?, error: String?)
+    func fetchLessonDetail(id: String) async -> (detail: ListeningLessonDetail?, error: String?)
+}
+
 /// Trạng thái tải dữ liệu chung cho các màn Listening: có cache hiển thị ngay,
 /// làm mới ngầm từ network, báo lỗi nhẹ nhàng nếu backend không phản hồi (vẫn giữ cache cũ).
+///
+/// Không còn singleton: nhận nguồn catalog (`ListeningCatalogProviding`) + cache qua init,
+/// khởi tạo tại `AppDependencies` và truyền xuống view qua `.environmentObject`.
 @MainActor
-final class ListeningStore: ObservableObject {
-    static let shared = ListeningStore()
-
+final class ListeningStore: ObservableObject, ListeningRepository {
     @Published private(set) var topics: [ListeningTopic] = []
     @Published private(set) var isLoadingTopics = false
     @Published var topicsErrorMessage: String?
 
-    private let api = ListeningAPIClient.shared
-    private let cache = ListeningCache.shared
+    private let api: ListeningCatalogProviding
+    private let cache: ListeningCache
 
-    private init() {
+    init(catalog: ListeningCatalogProviding, cache: ListeningCache) {
+        self.api = catalog
+        self.cache = cache
         cache.seedFromBundleIfNeeded()
     }
 
