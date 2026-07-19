@@ -1,112 +1,36 @@
 import SwiftUI
 
-/// Một câu hỏi trong bài kiểm tra ngẫu nhiên: câu nghe kèm audio, đáp án chuẩn, và bài làm của người dùng.
-struct PracticeQuestion: Identifiable {
-    let id = UUID()
-    var lessonID: String
-    var lessonTitle: String
-    var sentence: ListeningSentence
-    var userAnswer: String = ""
-    var isSubmitted: Bool = false
-    var correctCount: Int = 0
-    var totalCount: Int = 0
-}
-
-/// Chi tiết một câu trong lượt kiểm tra đã lưu, dùng cho màn xem lại lịch sử.
-struct PracticeTestQuestionDetail: Codable, Hashable {
-    var lessonTitle: String
-    var expectedText: String
-    var userAnswer: String
-    var correctCount: Int
-    var totalCount: Int
-
-    var isFullyCorrect: Bool {
-        totalCount > 0 && correctCount == totalCount
-    }
-}
-
-/// Một lượt làm bài đã lưu lịch sử (Application Support/Listening/tests.json).
-/// `details` là optional để tests.json cũ (không có trường này) vẫn decode được.
-struct PracticeTestResult: Codable, Identifiable, Hashable {
-    var id = UUID()
-    var date: Date
-    var level: String
-    var questionCount: Int
-    var correctSentences: Int
-    var percent: Double
-    var details: [PracticeTestQuestionDetail]?
-}
-
-enum PracticeTestLevelFilter: String, CaseIterable, Identifiable {
-    case all, beginner, intermediate, advanced
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .all: return "Tất cả"
-        case .beginner: return "Cơ bản"
-        case .intermediate: return "Trung cấp"
-        case .advanced: return "Nâng cao"
-        }
-    }
-
-    var listeningLevel: ListeningLevel? {
-        switch self {
-        case .all: return nil
-        case .beginner: return .beginner
-        case .intermediate: return .intermediate
-        case .advanced: return .advanced
-        }
-    }
-}
-
-private enum PracticeTestStage {
-    case setup
-    case loading
-    case running
-    case result
-}
-
 /// Bài kiểm tra ngẫu nhiên: chọn cấp độ + số câu, lấy ngẫu nhiên các câu từ nhiều bài nghe,
 /// làm dictation từng câu, rồi hiện kết quả tổng kết + review từng câu. Lưu lịch sử cục bộ.
 struct PracticeTestView: View {
-    @State private var stage: PracticeTestStage = .setup
-    @State private var levelFilter: PracticeTestLevelFilter = .all
-    @State private var questionCountOption = 10
-    @State private var history: [PracticeTestResult] = []
-    @State private var loadErrorMessage: String?
+    @State private var viewModel = PracticeTestViewModel()
 
-    @State private var questions: [PracticeQuestion] = []
-    @State private var currentIndex = 0
-
-    private let questionCountOptions = [5, 10, 20]
+    @Environment(\.deps) private var deps
     @EnvironmentObject private var store: ListeningStore
     @EnvironmentObject private var progressStore: ProgressStore
-    private let historyStore = PracticeTestHistoryStore.shared
 
     var body: some View {
         Group {
-            switch stage {
+            switch viewModel.stage {
             case .setup:
                 setupView
             case .loading:
                 ProgressView("Đang chuẩn bị câu hỏi...")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .running:
-                if questions.indices.contains(currentIndex) {
+                if viewModel.questions.indices.contains(viewModel.currentIndex) {
                     PracticeQuestionView(
-                        question: $questions[currentIndex],
-                        questionNumber: currentIndex + 1,
-                        totalQuestions: questions.count,
-                        onNext: goToNext
+                        question: $viewModel.questions[viewModel.currentIndex],
+                        questionNumber: viewModel.currentIndex + 1,
+                        totalQuestions: viewModel.questions.count,
+                        onNext: viewModel.goToNext
                     )
                 }
             case .result:
                 PracticeResultView(
-                    questions: questions,
-                    onRestart: { stage = .setup },
-                    onDone: { stage = .setup }
+                    questions: viewModel.questions,
+                    onRestart: { viewModel.stage = .setup },
+                    onDone: { viewModel.stage = .setup }
                 )
             }
         }
@@ -117,13 +41,18 @@ struct PracticeTestView: View {
         .navigationDestination(for: PracticeTestResult.self) { result in
             PracticeTestReviewView(result: result)
         }
-        .onAppear { history = historyStore.load() }
+        .onAppear {
+            viewModel.configure(historyStore: deps.practiceHistory) { sentences, seconds in
+                progressStore.recordActivity(sentences: sentences, seconds: seconds)
+            }
+            viewModel.loadHistory()
+        }
     }
 
     private var setupView: some View {
         Form {
             Section("Cấp độ") {
-                Picker("Cấp độ", selection: $levelFilter) {
+                Picker("Cấp độ", selection: $viewModel.levelFilter) {
                     ForEach(PracticeTestLevelFilter.allCases) { level in
                         Text(level.label).tag(level)
                     }
@@ -132,15 +61,15 @@ struct PracticeTestView: View {
             }
 
             Section("Số câu") {
-                Picker("Số câu", selection: $questionCountOption) {
-                    ForEach(questionCountOptions, id: \.self) { count in
+                Picker("Số câu", selection: $viewModel.questionCountOption) {
+                    ForEach(viewModel.questionCountOptions, id: \.self) { count in
                         Text("\(count) câu").tag(count)
                     }
                 }
                 .pickerStyle(.segmented)
             }
 
-            if let loadErrorMessage {
+            if let loadErrorMessage = viewModel.loadErrorMessage {
                 Section {
                     Text(loadErrorMessage)
                         .font(.caption)
@@ -150,7 +79,7 @@ struct PracticeTestView: View {
 
             Section {
                 Button {
-                    Task { await startTest() }
+                    Task { await viewModel.startTest(fetchCandidates: fetchCandidates) }
                 } label: {
                     HStack {
                         Spacer()
@@ -162,9 +91,9 @@ struct PracticeTestView: View {
                 .buttonStyle(.borderedProminent)
             }
 
-            if !history.isEmpty {
+            if !viewModel.history.isEmpty {
                 Section("5 kết quả gần nhất") {
-                    ForEach(history.prefix(5)) { result in
+                    ForEach(viewModel.history.prefix(5)) { result in
                         NavigationLink(value: result) {
                             historyRow(result)
                         }
@@ -201,27 +130,11 @@ struct PracticeTestView: View {
         return formatter.string(from: date)
     }
 
-    // MARK: - Chuẩn bị câu hỏi
-
-    private func startTest() async {
-        stage = .loading
-        loadErrorMessage = nil
-        currentIndex = 0
-        questions = []
-
-        let built = await buildRandomQuestions(count: questionCountOption, level: levelFilter.listeningLevel)
-        if built.isEmpty {
-            loadErrorMessage = "Không lấy được câu hỏi. Kiểm tra kết nối và thử lại."
-            stage = .setup
-            return
-        }
-        questions = built
-        stage = .running
-    }
+    // MARK: - Lấy dữ liệu mạng (view lo phần store; VM lo state + dựng đề)
 
     /// Lấy ngẫu nhiên vài bài nghe (qua cache/API), rồi random câu trong từng bài cho đến khi đủ số lượng.
-    private func buildRandomQuestions(count: Int, level: ListeningLevel?) async -> [PracticeQuestion] {
-        var pool: [PracticeQuestion] = []
+    private func fetchCandidates(count: Int, level: ListeningLevel?) async -> [PracticeCandidate] {
+        var pool: [PracticeCandidate] = []
         var attempts = 0
         let maxAttempts = 6
 
@@ -235,49 +148,17 @@ struct PracticeTestView: View {
                 let detailResult = await store.fetchLessonDetail(id: lesson.id)
                 guard let detail = detailResult.detail, !detail.sentences.isEmpty else { continue }
                 if let sentence = detail.sentences.randomElement() {
-                    pool.append(PracticeQuestion(lessonID: lesson.id, lessonTitle: lesson.title, sentence: sentence))
+                    pool.append(PracticeCandidate(
+                        lessonID: lesson.id,
+                        lessonTitle: lesson.title,
+                        level: lesson.level,
+                        sentence: sentence
+                    ))
                 }
                 if pool.count >= count { break }
             }
         }
-        return Array(pool.prefix(count))
-    }
-
-    private func goToNext() {
-        if currentIndex < questions.count - 1 {
-            currentIndex += 1
-        } else {
-            finishTest()
-        }
-    }
-
-    private func finishTest() {
-        let totalCorrect = questions.reduce(0) { $0 + ($1.correctCount == $1.totalCount && $1.totalCount > 0 ? 1 : 0) }
-        let percent = questions.isEmpty ? 0 : (Double(totalCorrect) / Double(questions.count)) * 100
-
-        let details = questions.map { question in
-            PracticeTestQuestionDetail(
-                lessonTitle: question.lessonTitle,
-                expectedText: question.sentence.textDisplay,
-                userAnswer: question.userAnswer,
-                correctCount: question.correctCount,
-                totalCount: question.totalCount
-            )
-        }
-        let result = PracticeTestResult(
-            date: .now,
-            level: levelFilter.rawValue,
-            questionCount: questions.count,
-            correctSentences: totalCorrect,
-            percent: percent,
-            details: details
-        )
-        historyStore.save(result)
-        history = historyStore.load()
-
-        progressStore.recordActivity(sentences: questions.count, seconds: 0)
-
-        stage = .result
+        return pool
     }
 }
 
@@ -566,37 +447,6 @@ private struct PracticeTestReviewView: View {
         formatter.locale = Locale(identifier: "vi_VN")
         formatter.dateFormat = "dd/MM HH:mm"
         return formatter.string(from: date)
-    }
-}
-
-// MARK: - Lịch sử lưu cục bộ
-
-/// Lưu lịch sử các lượt kiểm tra ngẫu nhiên tại Application Support/Listening/tests.json.
-final class PracticeTestHistoryStore {
-    static let shared = PracticeTestHistoryStore()
-
-    private let fileManager = FileManager.default
-    private let fileURL: URL
-
-    private init() {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = appSupport.appendingPathComponent("Listening", isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("tests.json")
-    }
-
-    func load() -> [PracticeTestResult] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        guard let decoded = try? JSONDecoder().decode([PracticeTestResult].self, from: data) else { return [] }
-        return decoded.sorted { $0.date > $1.date }
-    }
-
-    func save(_ result: PracticeTestResult) {
-        var all = load()
-        all.insert(result, at: 0)
-        all = Array(all.prefix(50))
-        guard let data = try? JSONEncoder().encode(all) else { return }
-        try? data.write(to: fileURL, options: .atomic)
     }
 }
 
