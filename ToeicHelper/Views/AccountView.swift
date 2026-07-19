@@ -5,6 +5,7 @@ import SwiftUI
 struct AccountView: View {
     @ObservedObject var auth: AuthService
     @EnvironmentObject private var progressStore: ProgressStore
+    @Environment(\.deps) private var deps
     @ObservedObject private var notificationService = NotificationService.shared
     @State private var showingSignIn = false
     @State private var showingDeleteConfirm = false
@@ -148,7 +149,7 @@ struct AccountView: View {
         defer { isDeletingAccount = false }
 
         do {
-            try await ListeningAPIClient.shared.deleteAccount()
+            try await deps.apiClient.deleteAccount()
         } catch {
             deleteErrorMessage = "Không thể xoá dữ liệu trên máy chủ: \(error.localizedDescription)"
             return
@@ -167,8 +168,8 @@ struct AccountView: View {
         }
 
         progressStore.clearLocal()
-        ListeningCache.shared.clear()
-        ListeningAudioCache.shared.clear()
+        deps.listeningCache.clear()
+        deps.audioCache.clear()
     }
 
     private var primaryLabel: String {
@@ -214,5 +215,5 @@ struct AccountView: View {
 
 #Preview {
     AccountView(auth: AuthService.shared)
-        .environmentObject(ProgressStore.shared)
+        .environmentObject(AppDependencies.live().progress)
 }

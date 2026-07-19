@@ -3,16 +3,23 @@ import CryptoKit
 
 /// Cache "local-first" cho tính năng Listening: lưu JSON đã tải xuống Application Support
 /// để app dùng được ngay cả khi mất mạng, đồng thời tải mới ngầm để cập nhật.
+///
+/// Không còn singleton: khởi tạo tại `AppDependencies` và inject. Toàn bộ state nằm trên đĩa
+/// nên nhiều instance trỏ cùng thư mục vẫn nhất quán. `directory` inject được cho test.
 final class ListeningCache {
-    static let shared = ListeningCache()
-
     private let fileManager = FileManager.default
     private let directory: URL
+    private let audioCache: ListeningAudioCache
 
-    private init() {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        directory = appSupport.appendingPathComponent("Listening", isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    init(directory: URL? = nil, audioCache: ListeningAudioCache) {
+        if let directory {
+            self.directory = directory
+        } else {
+            let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            self.directory = appSupport.appendingPathComponent("Listening", isDirectory: true)
+        }
+        self.audioCache = audioCache
+        try? fileManager.createDirectory(at: self.directory, withIntermediateDirectories: true)
     }
 
     // MARK: - Generic JSON cache
@@ -82,7 +89,7 @@ final class ListeningCache {
         }
 
         // Audio: lấy URL remote từ các file chi tiết rồi copy mp3 bundle vào audio cache theo hash URL.
-        ListeningAudioCache.shared.seedFromBundle(
+        audioCache.seedFromBundle(
             detailResources: ["detail-office-002", "detail-restaurant-003", "detail-travel-015"]
         )
     }
@@ -120,16 +127,21 @@ final class ListeningCache {
 
 /// Cache file đơn giản cho audio đã tải, dùng key là hash của URL để tránh tải lại nhiều lần.
 /// Best-effort: nếu tải lỗi, view chỉ cần phát trực tiếp URL gốc qua AVPlayer.
+///
+/// Không còn singleton: state nằm hoàn toàn trên đĩa (thư mục Caches/ListeningAudio) nên
+/// nhiều instance trỏ cùng thư mục vẫn nhất quán; instance chung giữ ở `AppDependencies`.
 final class ListeningAudioCache {
-    static let shared = ListeningAudioCache()
-
     private let fileManager = FileManager.default
     private let directory: URL
 
-    private init() {
-        let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        directory = caches.appendingPathComponent("ListeningAudio", isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    init(directory: URL? = nil) {
+        if let directory {
+            self.directory = directory
+        } else {
+            let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            self.directory = caches.appendingPathComponent("ListeningAudio", isDirectory: true)
+        }
+        try? fileManager.createDirectory(at: self.directory, withIntermediateDirectories: true)
     }
 
     /// Trần dung lượng cache audio; vượt thì dọn bớt file cũ nhất (LRU).

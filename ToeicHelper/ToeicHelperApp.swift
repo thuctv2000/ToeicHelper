@@ -92,11 +92,11 @@ struct ToeicHelperApp: App {
                 deepLinkRouter.handle(url: url)
             }
             .task {
-                await ProgressStore.shared.syncNow()
+                await deps.progress.syncNow()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
-                    Task { await ProgressStore.shared.syncNow() }
+                    Task { await deps.progress.syncNow() }
                 }
             }
             .preferredColorScheme((AppAppearance(rawValue: appearanceRaw) ?? .system).colorScheme)

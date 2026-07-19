@@ -9,7 +9,7 @@ struct ListeningStatsView: View {
     @State private var remoteStats: ListeningStats?
     @State private var isLoading = false
 
-    private let api = ListeningAPIClient.shared
+    @Environment(\.deps) private var deps
 
     private var streakCurrent: Int { remoteStats?.streakCurrent ?? progressStore.currentStreak }
     private var streakBest: Int { remoteStats?.streakBest ?? progressStore.bestStreak }
@@ -139,7 +139,7 @@ struct ListeningStatsView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            remoteStats = try await api.fetchStats()
+            remoteStats = try await deps.apiClient.fetchStats()
         } catch {
             // Backend chưa sẵn sàng (503) hoặc mất mạng: giữ số liệu cục bộ.
         }
@@ -150,5 +150,5 @@ struct ListeningStatsView: View {
     NavigationStack {
         ListeningStatsView()
     }
-    .environmentObject(ProgressStore.shared)
+    .environmentObject(AppDependencies.live().progress)
 }

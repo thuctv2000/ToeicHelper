@@ -12,6 +12,7 @@ struct ShadowingModeView: View {
     var initialPositions: [Int]? = nil
 
     #if os(iOS)
+    @EnvironmentObject private var progressStore: ProgressStore
     @StateObject private var player = ListeningAudioPlayer()
     @StateObject private var speech = SpeechRecognitionService()
     @StateObject private var resultsStore: ShadowingResultsStore
@@ -39,6 +40,9 @@ struct ShadowingModeView: View {
             resultsStore: resultsStore,
             positions: sessionPositions,
             autoAdvance: $autoAdvance,
+            onActivity: { [progressStore] sentences, seconds in
+                progressStore.recordActivity(sentences: sentences, seconds: seconds)
+            },
             onRestart: { positions in
                 sessionPositions = positions
                 sessionID = UUID()
@@ -82,6 +86,7 @@ private struct ShadowingSessionView: View {
         resultsStore: ShadowingResultsStore,
         positions: [Int]?,
         autoAdvance: Binding<Bool>,
+        onActivity: @escaping (Int, Int) -> Void,
         onRestart: @escaping ([Int]?) -> Void
     ) {
         self.detail = detail
@@ -98,7 +103,8 @@ private struct ShadowingSessionView: View {
             scorer: scorer,
             resultsStore: resultsStore,
             positions: positions,
-            autoAdvance: autoAdvance.wrappedValue
+            autoAdvance: autoAdvance.wrappedValue,
+            onActivity: onActivity
         ))
     }
 

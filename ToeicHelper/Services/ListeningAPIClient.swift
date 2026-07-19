@@ -28,18 +28,27 @@ enum ListeningAPIError: Error, LocalizedError {
 
 /// Client gọi backend TOEIC Listening. Base URL đọc từ UserDefaults để có thể trỏ sang môi trường
 /// khác khi cần (mặc định máy chủ local dùng khi phát triển).
-final class ListeningAPIClient {
-    static let shared = ListeningAPIClient()
-
+///
+/// Không còn singleton `.shared`: khởi tạo tại composition root (`AppDependencies`) và inject.
+/// Token Firebase lấy qua closure `tokenProvider` để tách khỏi FirebaseAuth khi test.
+final class ListeningAPIClient: ListeningCatalogProviding, ProgressReporting {
     private let session: URLSession
     private let decoder: JSONDecoder
+    private let baseURLProvider: () -> URL
+    private let tokenProvider: () async -> String?
 
-    private init(session: URLSession = .shared) {
+    init(
+        session: URLSession = .shared,
+        baseURLProvider: @escaping () -> URL = { APIConfig.baseURL },
+        tokenProvider: @escaping () async -> String? = ListeningAPIClient.firebaseIDTokenProvider
+    ) {
         self.session = session
         self.decoder = JSONDecoder()
+        self.baseURLProvider = baseURLProvider
+        self.tokenProvider = tokenProvider
     }
 
-    var baseURL: URL { APIConfig.baseURL }
+    var baseURL: URL { baseURLProvider() }
 
     func fetchTopics() async throws -> [ListeningTopic] {
         try await get([ListeningTopic].self, path: "/api/v1/topics")
@@ -219,9 +228,13 @@ final class ListeningAPIClient {
         guard (200..<300).contains(http.statusCode) else { throw ListeningAPIError.http(http.statusCode) }
     }
 
-    /// Lấy Firebase ID token của người dùng hiện tại (nếu có) để đính kèm header Authorization.
-    /// Trả về nil khi FirebaseAuth không khả dụng hoặc chưa có người dùng đăng nhập.
+    /// Lấy token để đính kèm header Authorization qua closure đã inject.
     private func currentIDToken() async -> String? {
+        await tokenProvider()
+    }
+
+    /// Closure mặc định: đọc Firebase ID token của người dùng hiện tại (nil nếu chưa đăng nhập/không có Firebase).
+    static let firebaseIDTokenProvider: () async -> String? = {
         #if canImport(FirebaseAuth)
         guard let user = Auth.auth().currentUser else { return nil }
         return try? await user.getIDToken()

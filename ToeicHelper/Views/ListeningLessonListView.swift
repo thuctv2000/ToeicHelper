@@ -209,6 +209,6 @@ struct ListeningLessonListView: View {
     NavigationStack {
         ListeningLessonListView(topic: "office")
     }
-    .environmentObject(ListeningStore.shared)
-    .environmentObject(ProgressStore.shared)
+    .environmentObject(AppDependencies.live().listeningStore)
+    .environmentObject(AppDependencies.live().progress)
 }

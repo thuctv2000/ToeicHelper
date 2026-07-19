@@ -465,7 +465,8 @@ struct DictationModeView: View {
                 WrongWordsSection(
                     entries: wrongWords,
                     vocab: detail.vocab,
-                    repository: deps.makeFlashCardRepository(modelContext)
+                    repository: deps.makeFlashCardRepository(modelContext),
+                    translator: deps.translator
                 )
             }
 
@@ -499,6 +500,8 @@ struct WrongWordsSection: View {
     let entries: [WrongWordEntry]
     let vocab: [ListeningVocab]
     let repository: any FlashCardRepository
+    /// Tra nghĩa cho từ nghe sai trước khi thêm flashcard — inject thay vì gọi `TranslationService.shared`.
+    let translator: TranslationProviding
 
     /// Ký tự dấu câu cần cắt ở hai đầu để lấy từ tiếng Anh sạch cho flashcard.
     private static let trimPunctuation = CharacterSet(charactersIn: ".,!?;:\"'()[]{}…")
@@ -593,7 +596,7 @@ struct WrongWordsSection: View {
 
         let english = cleanEnglish(entry.word)
         var meaning = "(chưa có nghĩa)"
-        if let translated = try? await TranslationService.shared.translate(word: english),
+        if let translated = try? await translator.translate(word: english),
            !translated.trimmingCharacters(in: .whitespaces).isEmpty {
             meaning = translated
         }
