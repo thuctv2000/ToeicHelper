@@ -14,6 +14,8 @@ final class AppDependencies {
     let listeningStore: ListeningStore
     let speech: SpeechService
     let translator: TranslationService
+    /// Store lịch sử Practice Test — không còn `.shared`, khởi tạo tại chỗ (file cũ Application Support/Listening/tests.json).
+    let practiceHistory = PracticeTestHistoryStore()
 
     init(
         auth: AuthService,

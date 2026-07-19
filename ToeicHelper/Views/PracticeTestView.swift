@@ -13,9 +13,11 @@ struct PracticeTestView: View {
     @State private var currentIndex = 0
 
     private let questionCountOptions = [5, 10, 20]
+    @Environment(\.deps) private var deps
     @EnvironmentObject private var store: ListeningStore
     @EnvironmentObject private var progressStore: ProgressStore
-    private let historyStore = PracticeTestHistoryStore.shared
+
+    private var historyStore: PracticeTestHistoryStore { deps.practiceHistory }
 
     var body: some View {
         Group {
@@ -498,37 +500,6 @@ private struct PracticeTestReviewView: View {
         formatter.locale = Locale(identifier: "vi_VN")
         formatter.dateFormat = "dd/MM HH:mm"
         return formatter.string(from: date)
-    }
-}
-
-// MARK: - Lịch sử lưu cục bộ
-
-/// Lưu lịch sử các lượt kiểm tra ngẫu nhiên tại Application Support/Listening/tests.json.
-final class PracticeTestHistoryStore {
-    static let shared = PracticeTestHistoryStore()
-
-    private let fileManager = FileManager.default
-    private let fileURL: URL
-
-    private init() {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = appSupport.appendingPathComponent("Listening", isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("tests.json")
-    }
-
-    func load() -> [PracticeTestResult] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        guard let decoded = try? JSONDecoder().decode([PracticeTestResult].self, from: data) else { return [] }
-        return decoded.sorted { $0.date > $1.date }
-    }
-
-    func save(_ result: PracticeTestResult) {
-        var all = load()
-        all.insert(result, at: 0)
-        all = Array(all.prefix(50))
-        guard let data = try? JSONEncoder().encode(all) else { return }
-        try? data.write(to: fileURL, options: .atomic)
     }
 }
 
