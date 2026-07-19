@@ -105,6 +105,7 @@ private struct ListenModeView: View {
     let detail: ListeningLessonDetail
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deps) private var deps
     @EnvironmentObject private var progressStore: ProgressStore
     @StateObject private var player = ListeningAudioPlayer()
     @State private var showTranscript = true
@@ -364,13 +365,14 @@ private struct ListenModeView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            VocabAddButton(vocab: vocab, modelContext: modelContext)
+            VocabAddButton(vocab: vocab, repository: deps.makeFlashCardRepository(modelContext))
         }
     }
 
     private var addAllVocabButton: some View {
         Button {
-            VocabFlashcardHelper.addAll(detail.vocab, modelContext: modelContext)
+            deps.makeFlashCardRepository(modelContext)
+                .addCards(detail.vocab.map { ($0.word, $0.meaningVi, $0.phonetic ?? "") }, to: .listening)
         } label: {
             Label("Thêm tất cả vào Flash Cards", systemImage: "plus.rectangle.on.folder")
         }
@@ -378,98 +380,4 @@ private struct ListenModeView: View {
         .foregroundStyle(.tint)
     }
 
-}
-
-// MARK: - Vocab -> Flashcard sharing helpers
-
-/// Tên bộ Flash Cards dùng chung cho từ vựng gom được khi luyện nghe. Cố định để tìm-hoặc-tạo
-/// cùng một bộ giữa các phiên học khác nhau.
-enum VocabFlashcardHelper {
-    static let studySetName = "Từ vựng luyện nghe"
-
-    static func findOrCreateStudySet(modelContext: ModelContext) -> StudySet {
-        let name = studySetName
-        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
-        if let existing = try? modelContext.fetch(descriptor).first {
-            return existing
-        }
-        let set = StudySet(
-            name: studySetName,
-            detail: "Từ vựng gom từ các bài luyện nghe",
-            iconName: "headphones",
-            ownerUserID: AuthService.shared.userID ?? ""
-        )
-        modelContext.insert(set)
-        return set
-    }
-
-    static func isAdded(_ vocab: ListeningVocab, modelContext: ModelContext) -> Bool {
-        let name = studySetName
-        let word = vocab.word.lowercased()
-        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
-        guard let set = try? modelContext.fetch(descriptor).first else { return false }
-        return set.cards.contains { $0.english.lowercased() == word }
-    }
-
-    static func add(_ vocab: ListeningVocab, modelContext: ModelContext) {
-        let set = findOrCreateStudySet(modelContext: modelContext)
-        let word = vocab.word.lowercased()
-        guard !set.cards.contains(where: { $0.english.lowercased() == word }) else { return }
-        let card = FlashCard(english: vocab.word, vietnamese: vocab.meaningVi, phonetic: vocab.phonetic ?? "")
-        modelContext.insert(card)
-        card.studySet = set
-        try? modelContext.save()
-    }
-
-    static func addAll(_ vocabList: [ListeningVocab], modelContext: ModelContext) {
-        let set = findOrCreateStudySet(modelContext: modelContext)
-        let existingWords = Set(set.cards.map { $0.english.lowercased() })
-        for vocab in vocabList where !existingWords.contains(vocab.word.lowercased()) {
-            let card = FlashCard(english: vocab.word, vietnamese: vocab.meaningVi, phonetic: vocab.phonetic ?? "")
-            modelContext.insert(card)
-            card.studySet = set
-        }
-        try? modelContext.save()
-    }
-
-    /// Đã có FlashCard cho một từ tiếng Anh bất kỳ (không nhất thiết thuộc `detail.vocab`) chưa.
-    static func isWordAdded(_ english: String, modelContext: ModelContext) -> Bool {
-        let name = studySetName
-        let lower = english.lowercased()
-        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
-        guard let set = try? modelContext.fetch(descriptor).first else { return false }
-        return set.cards.contains { $0.english.lowercased() == lower }
-    }
-
-    /// Thêm một từ tiếng Anh tuỳ ý (kèm nghĩa đã tra) vào bộ Flash Cards dùng chung.
-    static func addWord(english: String, vietnamese: String, phonetic: String = "", modelContext: ModelContext) {
-        let set = findOrCreateStudySet(modelContext: modelContext)
-        let lower = english.lowercased()
-        guard !set.cards.contains(where: { $0.english.lowercased() == lower }) else { return }
-        let card = FlashCard(english: english, vietnamese: vietnamese, phonetic: phonetic)
-        modelContext.insert(card)
-        card.studySet = set
-        try? modelContext.save()
-    }
-}
-
-/// Nút thêm 1 từ vựng vào Flash Cards; hiển thị dấu tick nếu đã có sẵn trong bộ.
-struct VocabAddButton: View {
-    let vocab: ListeningVocab
-    let modelContext: ModelContext
-
-    var body: some View {
-        if VocabFlashcardHelper.isAdded(vocab, modelContext: modelContext) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        } else {
-            Button {
-                VocabFlashcardHelper.add(vocab, modelContext: modelContext)
-            } label: {
-                Image(systemName: "plus.circle")
-                    .foregroundStyle(.tint)
-            }
-            .buttonStyle(.plain)
-        }
-    }
 }

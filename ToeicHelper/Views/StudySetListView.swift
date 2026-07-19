@@ -6,6 +6,7 @@ struct StudySetListView: View {
     let userID: String
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deps) private var deps
     @Query private var sets: [StudySet]
     @Query private var orphanCards: [FlashCard]
     @Query private var legacySets: [StudySet]
@@ -111,10 +112,8 @@ struct StudySetListView: View {
     }
 
     private func commitRename() {
-        let trimmed = renameText.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, let set = renamingSet else { return }
-        set.name = trimmed
-        try? modelContext.save()
+        guard let set = renamingSet else { return }
+        deps.makeFlashCardRepository(modelContext).rename(set, to: renameText)
     }
 
     private func setRow(_ set: StudySet) -> some View {
@@ -160,8 +159,9 @@ struct StudySetListView: View {
     }
 
     private func deleteSets(at offsets: IndexSet) {
+        let repository = deps.makeFlashCardRepository(modelContext)
         for index in offsets {
-            modelContext.delete(sets[index])
+            repository.delete(sets[index])
         }
     }
 

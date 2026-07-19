@@ -1,19 +1,11 @@
 import SwiftUI
 import SwiftData
 
-enum DateFilter: String, CaseIterable {
-    case all = "Tất cả"
-    case today = "Hôm nay"
-    case yesterday = "Hôm qua"
-    case thisWeek = "Tuần này"
-    case thisMonth = "Tháng này"
-    case custom = "Tuỳ chọn"
-}
-
 struct ContentView: View {
     let userID: String
 
     @EnvironmentObject private var auth: AuthService
+    @Environment(\.deps) private var deps
     @ObservedObject private var router = DeepLinkRouter.shared
 
     @Environment(\.modelContext) private var modelContext
@@ -26,41 +18,13 @@ struct ContentView: View {
     @State private var presentedLessonID: String?
 
     private var filteredVocabularies: [Vocabulary] {
-        var result = allVocabularies
-
-        let calendar = Calendar.current
-        let now = Date.now
-
-        switch dateFilter {
-        case .all:
-            break
-        case .today:
-            let startOfDay = calendar.startOfDay(for: now)
-            result = result.filter { $0.createdAt >= startOfDay }
-        case .yesterday:
-            let startOfYesterday = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -1, to: now)!)
-            let startOfToday = calendar.startOfDay(for: now)
-            result = result.filter { $0.createdAt >= startOfYesterday && $0.createdAt < startOfToday }
-        case .thisWeek:
-            let startOfWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
-            result = result.filter { $0.createdAt >= startOfWeek }
-        case .thisMonth:
-            let startOfMonth = calendar.dateInterval(of: .month, for: now)?.start ?? now
-            result = result.filter { $0.createdAt >= startOfMonth }
-        case .custom:
-            let start = calendar.startOfDay(for: customStartDate)
-            let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: customEndDate))!
-            result = result.filter { $0.createdAt >= start && $0.createdAt < end }
-        }
-
-        if !searchText.isEmpty {
-            result = result.filter {
-                $0.english.localizedCaseInsensitiveContains(searchText) ||
-                $0.vietnamese.localizedCaseInsensitiveContains(searchText)
-            }
-        }
-
-        return result
+        VocabularyListViewModel.filter(
+            allVocabularies,
+            searchText: searchText,
+            dateFilter: dateFilter,
+            customStart: customStartDate,
+            customEnd: customEndDate
+        )
     }
 
     var body: some View {
@@ -306,8 +270,9 @@ struct ContentView: View {
     }
 
     private func deleteVocabularies(at offsets: IndexSet) {
+        let repository = deps.makeVocabularyRepository(modelContext)
         for index in offsets {
-            modelContext.delete(filteredVocabularies[index])
+            repository.delete(filteredVocabularies[index])
         }
     }
 }

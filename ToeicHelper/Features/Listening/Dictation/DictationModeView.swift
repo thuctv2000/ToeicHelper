@@ -12,6 +12,7 @@ struct DictationModeView: View {
     var onShadowingRequest: (([Int]) -> Void)?
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deps) private var deps
     @EnvironmentObject private var progressStore: ProgressStore
     @StateObject private var player = ListeningAudioPlayer()
     @State private var viewModel: DictationSessionViewModel
@@ -368,7 +369,8 @@ struct DictationModeView: View {
                     .font(.headline)
                 Spacer()
                 Button {
-                    VocabFlashcardHelper.addAll(detail.vocab, modelContext: modelContext)
+                    deps.makeFlashCardRepository(modelContext)
+                        .addCards(detail.vocab.map { ($0.word, $0.meaningVi, $0.phonetic ?? "") }, to: .listening)
                 } label: {
                     Label("Thêm tất cả", systemImage: "plus.rectangle.on.folder")
                         .font(.caption)
@@ -388,7 +390,7 @@ struct DictationModeView: View {
                         Text(vocab.meaningVi).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    VocabAddButton(vocab: vocab, modelContext: modelContext)
+                    VocabAddButton(vocab: vocab, repository: deps.makeFlashCardRepository(modelContext))
                 }
             }
         }
@@ -460,7 +462,11 @@ struct DictationModeView: View {
 
             let wrongWords = viewModel.wrongWordEntries
             if !wrongWords.isEmpty {
-                WrongWordsSection(entries: wrongWords, vocab: detail.vocab, modelContext: modelContext)
+                WrongWordsSection(
+                    entries: wrongWords,
+                    vocab: detail.vocab,
+                    repository: deps.makeFlashCardRepository(modelContext)
+                )
             }
 
             Button {
@@ -492,7 +498,7 @@ struct DictationModeView: View {
 struct WrongWordsSection: View {
     let entries: [WrongWordEntry]
     let vocab: [ListeningVocab]
-    let modelContext: ModelContext
+    let repository: any FlashCardRepository
 
     /// Ký tự dấu câu cần cắt ở hai đầu để lấy từ tiếng Anh sạch cho flashcard.
     private static let trimPunctuation = CharacterSet(charactersIn: ".,!?;:\"'()[]{}…")
@@ -558,7 +564,7 @@ struct WrongWordsSection: View {
     private func syncAdded() {
         for entry in entries {
             let english = cleanEnglish(entry.word)
-            if VocabFlashcardHelper.isWordAdded(english, modelContext: modelContext) {
+            if repository.contains(english: english, in: .listening) {
                 added.insert(entry.normalized)
             }
         }
@@ -575,7 +581,12 @@ struct WrongWordsSection: View {
 
         // Trùng từ vựng của bài -> dùng luôn nghĩa/phiên âm có sẵn.
         if let match = vocab.first(where: { DictationScorer.normalize($0.word) == entry.normalized }) {
-            VocabFlashcardHelper.add(match, modelContext: modelContext)
+            repository.addCard(
+                english: match.word,
+                vietnamese: match.meaningVi,
+                phonetic: match.phonetic ?? "",
+                to: .listening
+            )
             added.insert(entry.normalized)
             return
         }
@@ -586,7 +597,7 @@ struct WrongWordsSection: View {
            !translated.trimmingCharacters(in: .whitespaces).isEmpty {
             meaning = translated
         }
-        VocabFlashcardHelper.addWord(english: english, vietnamese: meaning, modelContext: modelContext)
+        repository.addCard(english: english, vietnamese: meaning, phonetic: "", to: .listening)
         added.insert(entry.normalized)
     }
 

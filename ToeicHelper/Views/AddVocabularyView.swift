@@ -3,15 +3,9 @@ import SwiftData
 
 struct NotepadView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deps) private var deps
 
-    @State private var english = ""
-    @State private var vietnamese = ""
-    @State private var phonetic = ""
-    @State private var apiTranslation = ""
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var savedMessage: String?
-    @State private var duplicateMessage: String?
+    @State private var viewModel = NotepadViewModel(translator: TranslationService.shared)
 
     var body: some View {
         Form {
@@ -24,32 +18,32 @@ struct NotepadView: View {
 
             Section("Từ tiếng Anh") {
                 HStack(spacing: 8) {
-                    TextField("Nhập từ tiếng Anh...", text: $english)
-                        .onSubmit { lookup() }
+                    TextField("Nhập từ tiếng Anh...", text: $viewModel.english)
+                        .onSubmit { Task { await viewModel.lookup() } }
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
                         .autocorrectionDisabled()
 
                     Button {
-                        SpeechService.shared.speak(english)
+                        deps.speech.speak(viewModel.english)
                     } label: {
                         Image(systemName: "speaker.wave.2.fill")
                     }
-                    .disabled(english.isEmpty)
+                    .disabled(viewModel.english.isEmpty)
 
                     Button {
-                        lookup()
+                        Task { await viewModel.lookup() }
                     } label: {
                         Image(systemName: "magnifyingglass")
                     }
-                    .disabled(english.isEmpty || isLoading)
+                    .disabled(viewModel.english.isEmpty || viewModel.isLoading)
                 }
             }
 
-            if isLoading || !phonetic.isEmpty || !apiTranslation.isEmpty || errorMessage != nil || duplicateMessage != nil {
+            if viewModel.isLoading || !viewModel.phonetic.isEmpty || !viewModel.apiTranslation.isEmpty || viewModel.errorMessage != nil || viewModel.duplicateMessage != nil {
                 Section {
-                    if isLoading {
+                    if viewModel.isLoading {
                         HStack {
                             ProgressView()
                                 .controlSize(.small)
@@ -59,28 +53,28 @@ struct NotepadView: View {
                         }
                     }
 
-                    if !phonetic.isEmpty {
+                    if !viewModel.phonetic.isEmpty {
                         LabeledContent("Phiên âm") {
-                            Text(phonetic)
+                            Text(viewModel.phonetic)
                                 .font(.system(.body, design: .serif))
                                 .foregroundStyle(.purple)
                         }
                     }
 
-                    if !apiTranslation.isEmpty {
+                    if !viewModel.apiTranslation.isEmpty {
                         LabeledContent("Dịch máy") {
-                            Text(apiTranslation)
+                            Text(viewModel.apiTranslation)
                                 .foregroundStyle(.blue)
                         }
                     }
 
-                    if let errorMessage {
+                    if let errorMessage = viewModel.errorMessage {
                         Text(errorMessage)
                             .foregroundStyle(.red)
                             .font(.caption)
                     }
 
-                    if let duplicateMessage {
+                    if let duplicateMessage = viewModel.duplicateMessage {
                         Text(duplicateMessage)
                             .foregroundStyle(.red)
                             .font(.caption)
@@ -89,17 +83,17 @@ struct NotepadView: View {
             }
 
             Section("Nghĩa tiếng Việt") {
-                TextField("Nhập nghĩa tiếng Việt...", text: $vietnamese)
+                TextField("Nhập nghĩa tiếng Việt...", text: $viewModel.vietnamese)
             }
 
             Section {
                 saveButton
                 saveWithFlashcardButton
                 Button("Xoá", role: .destructive) {
-                    clearAll()
+                    withAnimation { viewModel.clearAll() }
                 }
 
-                if let savedMessage {
+                if let savedMessage = viewModel.savedMessage {
                     Text(savedMessage)
                         .font(.caption)
                         .foregroundStyle(.green)
@@ -108,14 +102,22 @@ struct NotepadView: View {
             }
         }
         .formStyle(.grouped)
+        .animation(.default, value: viewModel.savedMessage)
+        .animation(.default, value: viewModel.duplicateMessage)
+        .onAppear {
+            viewModel.configure(
+                vocabRepository: deps.makeVocabularyRepository(modelContext),
+                flashCardRepository: deps.makeFlashCardRepository(modelContext)
+            )
+        }
     }
 
     private var saveButton: some View {
         Button("Lưu từ này") {
-            save()
+            viewModel.save()
         }
         .buttonStyle(.borderedProminent)
-        .disabled(english.isEmpty || vietnamese.isEmpty)
+        .disabled(!viewModel.canSave)
         #if os(macOS)
         .keyboardShortcut("s", modifiers: .command)
         #endif
@@ -123,138 +125,9 @@ struct NotepadView: View {
 
     private var saveWithFlashcardButton: some View {
         Button("Lưu + Flashcard") {
-            saveWithFlashcard()
+            viewModel.saveWithFlashcard()
         }
         .buttonStyle(.bordered)
-        .disabled(english.isEmpty || vietnamese.isEmpty)
-    }
-
-    private func lookup() {
-        isLoading = true
-        errorMessage = nil
-        savedMessage = nil
-        duplicateMessage = nil
-        let word = english.trimmingCharacters(in: .whitespaces)
-
-        Task {
-            async let translationResult = TranslationService.shared.translate(word: word)
-            async let phoneticResult = TranslationService.shared.fetchPhonetic(word: word)
-
-            do {
-                let translation = try await translationResult
-                apiTranslation = translation
-                if vietnamese.isEmpty {
-                    vietnamese = translation
-                }
-            } catch {
-                errorMessage = "Lỗi dịch: \(error.localizedDescription)"
-            }
-
-            do {
-                let ph = try await phoneticResult
-                phonetic = ph
-            } catch {
-                // Phonetic not found is not critical
-            }
-
-            isLoading = false
-        }
-    }
-
-    private func save() {
-        guard !isDuplicate() else { return }
-        let vocab = Vocabulary(
-            english: english.trimmingCharacters(in: .whitespaces),
-            vietnamese: vietnamese.trimmingCharacters(in: .whitespaces),
-            phonetic: phonetic,
-            apiTranslation: apiTranslation
-        )
-        modelContext.insert(vocab)
-        withAnimation {
-            savedMessage = "Đã lưu '\(english)'"
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            clearAll()
-        }
-    }
-
-    private func saveWithFlashcard() {
-        guard !isDuplicate() else { return }
-        let trimmedEnglish = english.trimmingCharacters(in: .whitespaces)
-        let trimmedVietnamese = vietnamese.trimmingCharacters(in: .whitespaces)
-
-        let vocab = Vocabulary(
-            english: trimmedEnglish,
-            vietnamese: trimmedVietnamese,
-            phonetic: phonetic,
-            apiTranslation: apiTranslation
-        )
-        modelContext.insert(vocab)
-
-        let set = NotepadFlashcardHelper.findOrCreateStudySet(modelContext: modelContext)
-        let word = trimmedEnglish.lowercased()
-        if !set.cards.contains(where: { $0.english.lowercased() == word }) {
-            let card = FlashCard(english: trimmedEnglish, vietnamese: trimmedVietnamese, phonetic: phonetic)
-            modelContext.insert(card)
-            card.studySet = set
-        }
-        try? modelContext.save()
-
-        withAnimation {
-            savedMessage = "Đã lưu '\(english)' + Flashcard"
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            clearAll()
-        }
-    }
-
-    /// Kiểm tra trùng theo english (không phân biệt hoa/thường, đã trim). Nếu trùng thì hiển thị
-    /// thông báo và chặn lưu.
-    private func isDuplicate() -> Bool {
-        let word = english.trimmingCharacters(in: .whitespaces).lowercased()
-        let descriptor = FetchDescriptor<Vocabulary>()
-        let existing = (try? modelContext.fetch(descriptor)) ?? []
-        guard existing.contains(where: { $0.english.trimmingCharacters(in: .whitespaces).lowercased() == word }) else {
-            duplicateMessage = nil
-            return false
-        }
-        withAnimation {
-            duplicateMessage = "Đã có từ này"
-        }
-        return true
-    }
-
-    private func clearAll() {
-        english = ""
-        vietnamese = ""
-        phonetic = ""
-        apiTranslation = ""
-        errorMessage = nil
-        savedMessage = nil
-        duplicateMessage = nil
-    }
-}
-
-// MARK: - Notepad -> Flashcard helper
-
-/// Tìm-hoặc-tạo bộ Flash Cards cho từ lưu từ Notepad — cùng mẫu với VocabFlashcardHelper
-/// (ListeningLessonDetailView.swift) nhưng viết riêng vì file đó thuộc phần khác.
-enum NotepadFlashcardHelper {
-    static let studySetName = "Từ Notepad"
-
-    static func findOrCreateStudySet(modelContext: ModelContext) -> StudySet {
-        let name = studySetName
-        let descriptor = FetchDescriptor<StudySet>(predicate: #Predicate { $0.name == name })
-        if let existing = try? modelContext.fetch(descriptor).first {
-            return existing
-        }
-        let set = StudySet(
-            name: studySetName,
-            detail: "Từ vựng lưu từ Notepad",
-            iconName: "note.text",
-            ownerUserID: AuthService.shared.userID ?? ""
-        )
-        modelContext.insert(set)
-        return set
+        .disabled(!viewModel.canSave)
     }
 }

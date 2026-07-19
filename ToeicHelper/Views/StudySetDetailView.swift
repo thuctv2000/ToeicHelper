@@ -4,6 +4,7 @@ import SwiftData
 struct StudySetDetailView: View {
     @Bindable var studySet: StudySet
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deps) private var deps
 
     @State private var filter: StateFilter = .all
     @State private var hideMastered = false
@@ -111,10 +112,7 @@ struct StudySetDetailView: View {
             TextField("Tên bộ", text: $renameText)
             Button("Hủy", role: .cancel) {}
             Button("Lưu") {
-                let trimmed = renameText.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty else { return }
-                studySet.name = trimmed
-                try? modelContext.save()
+                deps.makeFlashCardRepository(modelContext).rename(studySet, to: renameText)
             }
         }
     }
