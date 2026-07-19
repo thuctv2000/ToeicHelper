@@ -5,14 +5,15 @@ import SwiftUI
 struct NotificationCenterView: View {
     @ObservedObject private var notificationService = NotificationService.shared
     @ObservedObject private var router = DeepLinkRouter.shared
+    @Environment(\.deps) private var deps
 
     @State private var items: [NotificationItem] = []
     @State private var isLoading = false
     @State private var isShowingCachedNotice = false
     @State private var errorMessage: String?
 
-    private let api = NotificationAPIClient.shared
-    private let cache = NotificationInboxCache.shared
+    private var api: NotificationAPIClient { deps.notificationAPI }
+    private var cache: NotificationInboxCache { deps.notificationCache }
 
     var body: some View {
         Group {

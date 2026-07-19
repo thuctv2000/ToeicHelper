@@ -3,8 +3,6 @@ import Foundation
 /// Cache đơn giản cho trang thông báo gần nhất, dùng khi backend 503/offline.
 /// Giữ nguyên tên file cũ (Application Support/Notifications/inbox.json) để không mất dữ liệu.
 final class NotificationInboxCache {
-    static let shared = NotificationInboxCache()
-
     private let store: JSONFileStore<NotificationPage>
 
     /// Init dùng chung: cho phép inject `fileURL` tuỳ biến (test trỏ vào temp dir).

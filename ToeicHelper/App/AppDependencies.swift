@@ -20,6 +20,9 @@ final class AppDependencies {
     let listeningStore: ListeningStore
     let speech: SpeechService
     let translator: TranslationProviding
+    /// Client + cache hộp thư thông báo — thay cho `NotificationAPIClient.shared` / `NotificationInboxCache.shared`.
+    let notificationAPI: NotificationAPIClient
+    let notificationCache: NotificationInboxCache
     /// Store lịch sử Practice Test — không còn `.shared`, khởi tạo tại chỗ (file cũ Application Support/Listening/tests.json).
     let practiceHistory = PracticeTestHistoryStore()
 
@@ -33,7 +36,9 @@ final class AppDependencies {
         progress: ProgressStore,
         listeningStore: ListeningStore,
         speech: SpeechService,
-        translator: TranslationProviding
+        translator: TranslationProviding,
+        notificationAPI: NotificationAPIClient,
+        notificationCache: NotificationInboxCache
     ) {
         self.auth = auth
         self.entitlements = entitlements
@@ -45,6 +50,8 @@ final class AppDependencies {
         self.listeningStore = listeningStore
         self.speech = speech
         self.translator = translator
+        self.notificationAPI = notificationAPI
+        self.notificationCache = notificationCache
     }
 
     // MARK: - Factory repository SwiftData
@@ -80,17 +87,22 @@ final class AppDependencies {
         let apiClient = ListeningAPIClient()
         let audioCache = ListeningAudioCache()
         let listeningCache = ListeningCache(audioCache: audioCache)
+        let notificationAPI = NotificationAPIClient()
+        let notifications = NotificationService.shared
+        notifications.apiClient = notificationAPI
         return AppDependencies(
             auth: .shared,
             entitlements: .shared,
-            notifications: .shared,
+            notifications: notifications,
             apiClient: apiClient,
             listeningCache: listeningCache,
             audioCache: audioCache,
             progress: ProgressStore(reporter: LiveProgressReporter(api: apiClient)),
             listeningStore: ListeningStore(catalog: apiClient, cache: listeningCache),
             speech: .shared,
-            translator: TranslationService()
+            translator: TranslationService(),
+            notificationAPI: notificationAPI,
+            notificationCache: NotificationInboxCache()
         )
     }
 }

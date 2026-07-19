@@ -19,6 +19,10 @@ final class NotificationService: NSObject, ObservableObject {
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
     @Published private(set) var unreadCount: Int = 0
 
+    /// Client API thông báo — inject từ composition root (`AppDependencies.live()`) thay cho `.shared`.
+    /// Mặc định tự dựng một instance để singleton dùng được kể cả trước khi wire.
+    var apiClient = NotificationAPIClient()
+
     // MARK: - UserDefaults keys
 
     private enum Keys {
@@ -183,7 +187,7 @@ final class NotificationService: NSObject, ObservableObject {
         guard let token = Messaging.messaging().fcmToken else { return }
         Task {
             do {
-                try await NotificationAPIClient.shared.unregisterDevice(fcmToken: token)
+                try await apiClient.unregisterDevice(fcmToken: token)
             } catch {
                 print("NotificationService: hủy đăng ký device thất bại - \(error.localizedDescription)")
             }
@@ -223,9 +227,9 @@ extension NotificationService: UNUserNotificationCenterDelegate {
 extension NotificationService: MessagingDelegate {
     nonisolated func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
         guard let fcmToken else { return }
-        Task {
+        Task { @MainActor in
             do {
-                try await NotificationAPIClient.shared.registerDevice(fcmToken: fcmToken)
+                try await apiClient.registerDevice(fcmToken: fcmToken)
             } catch {
                 print("NotificationService: đăng ký device thất bại - \(error.localizedDescription)")
             }

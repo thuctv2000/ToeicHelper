@@ -22,13 +22,11 @@ enum NotificationAPIError: Error, LocalizedError {
 /// Client gọi các API thông báo (device token, inbox) trên backend TOEIC.
 /// Theo cùng cách dùng base URL + Bearer ID token như `ListeningAPIClient`.
 final class NotificationAPIClient {
-    static let shared = NotificationAPIClient()
-
     private let session: URLSession
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
 
-    private init(session: URLSession = .shared) {
+    init(session: URLSession = .shared) {
         self.session = session
         self.decoder = JSONDecoder()
         self.decoder.dateDecodingStrategy = .iso8601
