@@ -62,6 +62,19 @@ final class AppDependencies {
         SwiftDataFlashCardRepository(modelContext: context, currentUserID: { [auth] in auth.userID })
     }
 
+    // MARK: - Factory scorer phát âm
+
+    /// Chọn scorer cho Shadowing theo entitlement — thay cho việc view gọi thẳng `EntitlementStore.shared`.
+    /// premium = `AzurePronunciationScorer` (mọi lỗi fallback êm về LCS), free = `LocalMatchScorer`.
+    func makeScorer(isPremium: Bool) -> PronunciationScoring {
+        Self.makeScorer(isPremium: isPremium)
+    }
+
+    /// Static để test được (inject `isPremium: Bool`) mà không cần dựng container / StoreKit.
+    static func makeScorer(isPremium: Bool) -> PronunciationScoring {
+        isPremium ? AzurePronunciationScorer() : LocalMatchScorer()
+    }
+
     /// Container thật dùng trong app: tự dựng tầng data Listening và nối các phụ thuộc.
     static func live() -> AppDependencies {
         let apiClient = ListeningAPIClient()

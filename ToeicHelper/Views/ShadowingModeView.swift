@@ -12,7 +12,9 @@ struct ShadowingModeView: View {
     var initialPositions: [Int]? = nil
 
     #if os(iOS)
+    @Environment(\.deps) private var deps
     @EnvironmentObject private var progressStore: ProgressStore
+    @EnvironmentObject private var entitlementStore: EntitlementStore
     @StateObject private var player = ListeningAudioPlayer()
     @StateObject private var speech = SpeechRecognitionService()
     @StateObject private var resultsStore: ShadowingResultsStore
@@ -39,6 +41,7 @@ struct ShadowingModeView: View {
             speech: speech,
             resultsStore: resultsStore,
             positions: sessionPositions,
+            scorer: deps.makeScorer(isPremium: entitlementStore.isPremium),
             autoAdvance: $autoAdvance,
             onActivity: { [progressStore] sentences, seconds in
                 progressStore.recordActivity(sentences: sentences, seconds: seconds)
@@ -85,6 +88,7 @@ private struct ShadowingSessionView: View {
         speech: SpeechRecognitionService,
         resultsStore: ShadowingResultsStore,
         positions: [Int]?,
+        scorer: PronunciationScoring,
         autoAdvance: Binding<Bool>,
         onActivity: @escaping (Int, Int) -> Void,
         onRestart: @escaping ([Int]?) -> Void
@@ -95,7 +99,6 @@ private struct ShadowingSessionView: View {
         self.resultsStore = resultsStore
         self._autoAdvance = autoAdvance
         self.onRestart = onRestart
-        let scorer: PronunciationScoring = EntitlementStore.shared.isPremium ? AzurePronunciationScorer() : LocalMatchScorer()
         _engine = StateObject(wrappedValue: ShadowingEngine(
             detail: detail,
             player: player,
