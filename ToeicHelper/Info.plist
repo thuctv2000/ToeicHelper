@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.lazypanda.ToeicHelper</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>toeichelper</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>GoogleSignIn</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.838982995746-42f9f4qvdhve0e6tpkq51o0m85d387j2</string>
+			</array>
+		</dict>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ToeicHelper cần micro để ghi âm giọng đọc của bạn khi luyện Shadowing.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>ToeicHelper dùng nhận diện giọng nói để chấm điểm câu bạn đọc khi luyện Shadowing.</string>
+</dict>
+</plist>
