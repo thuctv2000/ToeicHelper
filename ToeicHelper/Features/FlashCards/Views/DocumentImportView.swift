@@ -3,7 +3,9 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct DocumentImportView: View {
-    @Environment(\.modelContext) private var modelContext
+    /// Context của view cha (xem ghi chú ở AddBuiltInSetView).
+    let modelContext: ModelContext
+    let userID: String
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \FlashCard.english) private var existingCards: [FlashCard]
 
@@ -506,7 +508,9 @@ struct DocumentImportView: View {
 
     private func importSelectedWords() {
         let wordsToImport = newWordsOnly.filter { selectedWords.contains($0.english) }
+        guard !wordsToImport.isEmpty else { step = .done; return }
 
+        let set = makeImportedSet(cardCount: wordsToImport.count)
         for word in wordsToImport {
             let card = FlashCard(
                 english: word.english,
@@ -517,14 +521,18 @@ struct DocumentImportView: View {
                 isFromBuiltIn: false
             )
             modelContext.insert(card)
+            card.studySet = set
         }
+        try? modelContext.save()
 
         step = .done
     }
 
     private func importPdfWords() {
         let wordsToImport = newPdfPairs.filter { selectedPdfWords.contains($0.english) }
+        guard !wordsToImport.isEmpty else { step = .done; return }
 
+        let set = makeImportedSet(cardCount: wordsToImport.count)
         for pair in wordsToImport {
             let card = FlashCard(
                 english: pair.english,
@@ -533,8 +541,25 @@ struct DocumentImportView: View {
                 isFromBuiltIn: false
             )
             modelContext.insert(card)
+            card.studySet = set
         }
+        try? modelContext.save()
 
         step = .done
+    }
+
+    /// Bộ chứa từ vừa import, đặt theo tên file. Phải gắn thẻ vào bộ ngay tại đây: thẻ không
+    /// thuộc bộ nào sẽ bị `migrateOrphanCards()` ở StudySetListView quét vào bộ gắn nhãn
+    /// "bộ cũ" — từ vừa import mà lại hiện là bộ cũ.
+    private func makeImportedSet(cardCount: Int) -> StudySet {
+        let base = (fileName as NSString?)?.deletingPathExtension ?? "Tài liệu"
+        let set = StudySet(
+            name: StudySetCatalog.nameWithDate(base),
+            detail: "\(cardCount) từ • import từ tài liệu",
+            iconName: "doc.text",
+            ownerUserID: userID
+        )
+        modelContext.insert(set)
+        return set
     }
 }

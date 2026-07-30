@@ -1,21 +1,29 @@
 import Foundation
-#if canImport(FirebaseAuth)
-import FirebaseAuth
-#endif
 
 /// Chấm phát âm premium: convert bản ghi sang WAV rồi gửi lên backend proxy, backend gọi
 /// Azure Speech Pronunciation Assessment (key nằm ở backend, client không bao giờ thấy).
 /// Bất kỳ lỗi nào (mạng, HTTP, decode, convert audio) đều được nuốt và rơi về `fallback`
 /// (mặc định `LocalMatchScorer`) — người dùng luôn nhận được kết quả, kể cả khi backend
 /// chưa tồn tại hoặc đang lỗi.
+///
+/// Sống ở tầng Data (không phải Domain) vì đây là API client: giữ `URLSession`, đọc
+/// `APIConfig.baseURL`. Protocol `PronunciationScoring` mới là phần thuộc Domain.
 struct AzurePronunciationScorer: PronunciationScoring {
     var fallback: PronunciationScoring = LocalMatchScorer()
     private let session: URLSession
     private let requestTimeout: TimeInterval = 15
+    /// Token Firebase lấy qua closure để tách khỏi FirebaseAuth khi test — cùng cách
+    /// `ListeningAPIClient` đang dùng, thay vì gọi thẳng `Auth.auth()`.
+    private let tokenProvider: () async -> String?
 
-    init(fallback: PronunciationScoring = LocalMatchScorer(), session: URLSession = .shared) {
+    init(
+        fallback: PronunciationScoring = LocalMatchScorer(),
+        session: URLSession = .shared,
+        tokenProvider: @escaping () async -> String? = ListeningAPIClient.firebaseIDTokenProvider
+    ) {
         self.fallback = fallback
         self.session = session
+        self.tokenProvider = tokenProvider
     }
 
     private var baseURL: URL { APIConfig.baseURL }
@@ -47,7 +55,7 @@ struct AzurePronunciationScorer: PronunciationScoring {
         request.httpMethod = "POST"
         request.timeoutInterval = requestTimeout
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        if let token = await currentIDToken() {
+        if let token = await tokenProvider() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         request.httpBody = Self.multipartBody(
@@ -80,15 +88,6 @@ struct AzurePronunciationScorer: PronunciationScoring {
             score: decoded.score / 100,
             fluencyScore: decoded.fluencyScore
         )
-    }
-
-    private func currentIDToken() async -> String? {
-        #if canImport(FirebaseAuth)
-        guard let user = Auth.auth().currentUser else { return nil }
-        return try? await user.getIDToken()
-        #else
-        return nil
-        #endif
     }
 
     private static func multipartBody(boundary: String, audioData: Data, audioFilename: String, referenceText: String) -> Data {

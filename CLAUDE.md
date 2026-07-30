@@ -21,7 +21,7 @@ ToeicHelper/
 
 Quy ước:
 - **DI**: [AppDependencies.swift](ToeicHelper/App/AppDependencies.swift) (`@MainActor final class`) sở hữu apiClient, repositories, translator, speech, các store; có factory (`makeShadowingEngine(isPremium:)`...). Truyền qua `@Entry var deps` trong `EnvironmentValues` + `.environmentObject()` cho store cần observe (Auth/Entitlement/Progress/ListeningStore). View **không** gọi `.shared` trực tiếp — chỉ `AuthService`/`EntitlementStore`/`NotificationService`/`SpeechService` còn `.shared` (lifecycle global thật) và container tham chiếu cùng instance.
-- **ViewModel mới**: `@Observable @MainActor final class <Feature><Screen>ViewModel`, view giữ bằng `@State`, dependency inject qua init (mẫu `ShadowingEngine`, `DictationSessionViewModel`). Các `ObservableObject` cũ vẫn sống chung, không ép chuyển.
+- **ViewModel mới**: `@Observable @MainActor final class <Feature><Screen>ViewModel`, view giữ bằng `@State`, dependency inject qua init (mẫu `DictationSessionViewModel`, `PracticeTestViewModel`, `NotepadViewModel`). Các `ObservableObject` cũ vẫn sống chung, không ép chuyển — `ShadowingEngine` là mẫu tốt về inject-qua-init nhưng bản thân vẫn là `ObservableObject`.
 - **Repository**: protocol danh từ (`ListeningRepository`, `VocabularyRepository`, `FlashCardRepository`...) trong [Data/Repositories/](ToeicHelper/Data/Repositories/), impl `Live*`/`SwiftData*`, mock `Mock*` cho test. Không đổi format persist (giữ tên file + schema JSON cũ).
 
 - **Entry**: [ToeicHelperApp.swift](ToeicHelper/App/ToeicHelperApp.swift) — đăng ký `modelContainer` cho `Vocabulary`, `FlashCard`, `StudySet`; cấu hình Firebase, deep link router; dựng `AppDependencies.live()`.
@@ -36,7 +36,7 @@ Quy ước:
 ## Tính năng
 
 ### 1. Notepad — tra cứu & lưu từ
-[AddVocabularyView.swift](ToeicHelper/Features/Notepad/Views/AddVocabularyView.swift) (`NotepadView`)
+[NotepadView.swift](ToeicHelper/Features/Notepad/Views/NotepadView.swift)
 - Nhập từ tiếng Anh → tra nghĩa tiếng Việt qua MyMemory API + phiên âm IPA qua dictionaryapi.dev
 - Phát âm bằng `AVSpeechSynthesizer` ([SpeechService.swift](ToeicHelper/Platform/SpeechService.swift))
 - Cho phép sửa nghĩa thủ công trước khi lưu vào SwiftData
@@ -53,20 +53,22 @@ Quy ước:
 
 ### 4. Import từ tài liệu
 [DocumentImportView.swift](ToeicHelper/Features/FlashCards/Views/DocumentImportView.swift) + [DocumentExtractor.swift](ToeicHelper/Features/FlashCards/Import/DocumentExtractor.swift) + [VocabularyDetector.swift](ToeicHelper/Features/FlashCards/Import/VocabularyDetector.swift)
+- Vào từ toolbar "Thêm" của [StudySetListView.swift](ToeicHelper/Features/FlashCards/Views/StudySetListView.swift) → "Import từ tài liệu"
 - Hỗ trợ PDF, DOCX, TXT; `NaturalLanguage` tokenize + lemmatize, lọc stop words; tra nghĩa hàng loạt và tạo flashcards
+- Từ import xong gom vào một `StudySet` đặt theo tên file — **phải gắn `studySet` ngay lúc insert**, thẻ mồ côi sẽ bị `migrateOrphanCards()` quét vào bộ gắn nhãn "bộ cũ"
 
 ### 5. Luyện nghe (Listening)
 [ListeningHomeView.swift](ToeicHelper/Features/Listening/Home/ListeningHomeView.swift) → [ListeningLessonListView.swift](ToeicHelper/Features/Listening/LessonList/ListeningLessonListView.swift) → [ListeningLessonDetailView.swift](ToeicHelper/Features/Listening/LessonDetail/ListeningLessonDetailView.swift)
 - Nội dung từ backend Go riêng (repo `~/tts_dataset`: script JSON → Google TTS → audio trên R2 `audio.zipmaster.cc` → Postgres)
 - Mỗi bài có 3 mode (segmented picker): **Nghe** (phát theo câu, transcript, vocab → thêm vào flashcard), **Chép chính tả** (chấm bằng [DictationScorer.swift](ToeicHelper/Domain/Scoring/DictationScorer.swift), LCS), **Shadowing** (bên dưới)
-- Offline: sample lessons dựng sẵn ([ListeningTopicCatalog.swift](ToeicHelper/Data/Catalogs/ListeningTopicCatalog.swift)), cache audio LRU ([ListeningCache.swift](ToeicHelper/Data/Persistence/ListeningCache.swift))
+- Offline: sample lessons dựng sẵn ([ListeningTopicCatalog.swift](ToeicHelper/Features/Listening/ListeningTopicCatalog.swift)), cache audio LRU ([ListeningCache.swift](ToeicHelper/Data/Persistence/ListeningCache.swift))
 - Tiến trình & stats sync backend qua `/api/v1/me/*` ([ProgressStore.swift](ToeicHelper/Data/Repositories/ProgressStore.swift), [ListeningStatsView.swift](ToeicHelper/Features/Listening/Stats/ListeningStatsView.swift))
 
 ### 6. Shadowing (chỉ iOS)
 Chu trình mỗi câu: nghe bản gốc → ghi âm đọc theo → chấm điểm → xem lại → câu kế (hoặc auto-advance). Kết thúc có tổng kết + "luyện lại câu yếu" (<60%).
 - [ShadowingEngine.swift](ToeicHelper/Features/Listening/Shadowing/ShadowingEngine.swift) — state machine `idle → listening → recording → scoring → review → finished`
 - [SpeechRecognitionService.swift](ToeicHelper/Platform/SpeechRecognitionService.swift) — `AVAudioEngine` ghi `.caf` + `SFSpeechRecognizer` (en-US, on-device nếu được), silence timeout, mic level; [ShadowingAudioSession.swift](ToeicHelper/Platform/ShadowingAudioSession.swift) chuyển `.playAndRecord` ↔ `.playback`
-- Chấm điểm qua protocol [PronunciationScoring.swift](ToeicHelper/Domain/Scoring/PronunciationScoring.swift): free = `LocalMatchScorer` (LCS trên transcript); premium = [AzurePronunciationScorer.swift](ToeicHelper/Domain/Scoring/AzurePronunciationScorer.swift) gửi WAV lên backend proxy `POST /api/v1/me/pronunciation/assess` (contract: [docs/pronunciation-api-contract.md](docs/pronunciation-api-contract.md); backend đã triển khai ở `~/toeic-server`, chỉ bật khi cấu hình `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION`) — **mọi lỗi đều fallback êm về LCS**
+- Chấm điểm qua protocol [PronunciationScoring.swift](ToeicHelper/Domain/Scoring/PronunciationScoring.swift): free = `LocalMatchScorer` (LCS trên transcript); premium = [AzurePronunciationScorer.swift](ToeicHelper/Data/APIClients/AzurePronunciationScorer.swift) gửi WAV lên backend proxy `POST /api/v1/me/pronunciation/assess` (contract: [docs/pronunciation-api-contract.md](docs/pronunciation-api-contract.md); backend đã triển khai ở `~/toeic-server`, chỉ bật khi cấu hình `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION`) — **mọi lỗi đều fallback êm về LCS**
 - Kết quả persist per-lesson: [ShadowingResultsStore.swift](ToeicHelper/Data/Persistence/ShadowingResultsStore.swift) (giữ best score, JSON trong Application Support)
 
 ### 7. Tài khoản, Premium, Notifications

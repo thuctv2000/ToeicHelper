@@ -13,6 +13,7 @@ struct StudySetListView: View {
 
     @State private var showingBuiltIn = false
     @State private var showingCreate = false
+    @State private var showingImport = false
     @State private var renamingSet: StudySet?
     @State private var renameText = ""
 
@@ -80,6 +81,11 @@ struct StudySetListView: View {
                     } label: {
                         Label("Thêm bộ dựng sẵn", systemImage: "books.vertical")
                     }
+                    Button {
+                        showingImport = true
+                    } label: {
+                        Label("Import từ tài liệu", systemImage: "doc.text")
+                    }
                 } label: {
                     Label("Thêm", systemImage: "plus")
                 }
@@ -90,6 +96,11 @@ struct StudySetListView: View {
         }
         .sheet(isPresented: $showingCreate) {
             NavigationStack { CreateStudySetView(modelContext: modelContext, userID: userID) }
+        }
+        // DocumentImportView tự giữ NavigationStack riêng (khác CreateStudySetView/AddBuiltInSetView),
+        // nên không bọc thêm — bọc nữa sẽ ra hai thanh điều hướng lồng nhau.
+        .sheet(isPresented: $showingImport) {
+            DocumentImportView(modelContext: modelContext, userID: userID)
         }
         .alert("Đổi tên bộ", isPresented: renamingBinding) {
             TextField("Tên bộ", text: $renameText)

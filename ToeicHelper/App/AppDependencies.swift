@@ -107,6 +107,17 @@ final class AppDependencies {
     }
 }
 
+extension AppDependencies {
+    /// Container dùng chung cho preview/`@Entry` default.
+    ///
+    /// KHÔNG để default là `.live()`: `@Entry` sinh ra `static var defaultValue` (computed),
+    /// nên mỗi lần đọc `\.deps` ngoài cây đã inject sẽ dựng MỘT container mới — view nhận
+    /// `ListeningStore`/`ProgressStore`/cache khác hẳn phần còn lại của app, và `live()` còn
+    /// ghi đè `NotificationService.shared.apiClient` như một side effect. Dùng `static let`
+    /// để mọi lần chạm default đều trả về cùng một instance.
+    static let shared = AppDependencies.live()
+}
+
 extension EnvironmentValues {
-    @Entry var deps: AppDependencies = .live()
+    @Entry var deps: AppDependencies = .shared
 }
