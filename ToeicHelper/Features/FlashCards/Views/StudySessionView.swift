@@ -7,6 +7,7 @@ struct StudySessionView: View {
     let studySet: StudySet
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deps) private var deps
     @Environment(\.dismiss) private var dismiss
 
     @State private var queue: [FlashCard] = []
@@ -165,7 +166,9 @@ struct StudySessionView: View {
     }
 
     private func nextCard() {
-        try? modelContext.save()
+        // Ghi lại kết quả SRS vừa cập nhật trên thẻ — qua repo để view không tự gọi
+        // `modelContext.save()`.
+        deps.makeFlashCardRepository(modelContext).save()
         if currentIndex + 1 >= queue.count {
             sessionComplete = true
         } else {

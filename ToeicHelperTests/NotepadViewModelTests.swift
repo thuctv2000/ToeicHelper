@@ -50,6 +50,14 @@ struct NotepadViewModelTests {
             return true
         }
         func addCards(_ cards: [(english: String, vietnamese: String, phonetic: String)], to collection: FlashCardCollection) {}
+        @discardableResult
+        func createSet(name: String, detail: String, iconName: String, cards: [NewFlashCard]) -> StudySet {
+            StudySet(name: name, detail: detail, iconName: iconName)
+        }
+        @discardableResult
+        func createSet(name: String, detail: String, iconName: String, adopting cards: [FlashCard]) -> StudySet {
+            StudySet(name: name, detail: detail, iconName: iconName)
+        }
         func delete(_ set: StudySet) {}
         func rename(_ set: StudySet, to newName: String) {}
         func save() {}

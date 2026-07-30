@@ -6,6 +6,7 @@ struct DocumentImportView: View {
     /// Context của view cha (xem ghi chú ở AddBuiltInSetView).
     let modelContext: ModelContext
     let userID: String
+    @Environment(\.deps) private var deps
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \FlashCard.english) private var existingCards: [FlashCard]
 
@@ -508,58 +509,37 @@ struct DocumentImportView: View {
 
     private func importSelectedWords() {
         let wordsToImport = newWordsOnly.filter { selectedWords.contains($0.english) }
-        guard !wordsToImport.isEmpty else { step = .done; return }
-
-        let set = makeImportedSet(cardCount: wordsToImport.count)
-        for word in wordsToImport {
-            let card = FlashCard(
-                english: word.english,
-                vietnamese: word.vietnamese,
-                phonetic: word.phonetic,
-                category: word.category,
-                example: word.example,
-                isFromBuiltIn: false
+        importIntoNewSet(wordsToImport.map {
+            NewFlashCard(
+                english: $0.english,
+                vietnamese: $0.vietnamese,
+                phonetic: $0.phonetic,
+                category: $0.category,
+                example: $0.example
             )
-            modelContext.insert(card)
-            card.studySet = set
-        }
-        try? modelContext.save()
-
-        step = .done
+        })
     }
 
     private func importPdfWords() {
         let wordsToImport = newPdfPairs.filter { selectedPdfWords.contains($0.english) }
-        guard !wordsToImport.isEmpty else { step = .done; return }
-
-        let set = makeImportedSet(cardCount: wordsToImport.count)
-        for pair in wordsToImport {
-            let card = FlashCard(
-                english: pair.english,
-                vietnamese: pair.vietnamese,
-                phonetic: pair.phonetic,
-                isFromBuiltIn: false
-            )
-            modelContext.insert(card)
-            card.studySet = set
-        }
-        try? modelContext.save()
-
-        step = .done
+        importIntoNewSet(wordsToImport.map {
+            NewFlashCard(english: $0.english, vietnamese: $0.vietnamese, phonetic: $0.phonetic)
+        })
     }
 
-    /// Bộ chứa từ vừa import, đặt theo tên file. Phải gắn thẻ vào bộ ngay tại đây: thẻ không
-    /// thuộc bộ nào sẽ bị `migrateOrphanCards()` ở StudySetListView quét vào bộ gắn nhãn
-    /// "bộ cũ" — từ vừa import mà lại hiện là bộ cũ.
-    private func makeImportedSet(cardCount: Int) -> StudySet {
+    /// Gom từ vừa chọn vào một bộ đặt theo tên file. Phải qua repo để thẻ được gắn `studySet`
+    /// ngay lúc tạo: thẻ mồ côi sẽ bị `migrateOrphanCards()` ở StudySetListView quét vào bộ
+    /// gắn nhãn "bộ cũ" — từ vừa import mà lại hiện là bộ cũ.
+    private func importIntoNewSet(_ cards: [NewFlashCard]) {
+        guard !cards.isEmpty else { step = .done; return }
+
         let base = (fileName as NSString?)?.deletingPathExtension ?? "Tài liệu"
-        let set = StudySet(
+        deps.makeFlashCardRepository(modelContext).createSet(
             name: StudySetCatalog.nameWithDate(base),
-            detail: "\(cardCount) từ • import từ tài liệu",
+            detail: "\(cards.count) từ • import từ tài liệu",
             iconName: "doc.text",
-            ownerUserID: userID
+            cards: cards
         )
-        modelContext.insert(set)
-        return set
+        step = .done
     }
 }

@@ -35,11 +35,31 @@ enum FlashCardCollection {
 /// rải rác ở `NotepadFlashcardHelper` và `VocabFlashcardHelper`: tìm-hoặc-tạo bộ gom tự động,
 /// thêm thẻ có khử trùng, cùng CRUD bộ (xoá / đổi tên). Nhờ đó nghiệp vụ test được trên
 /// in-memory `ModelContainer`.
+/// Thẻ cần tạo, trước khi được gắn vào bộ. Gói lại để call-site khỏi tự dựng `FlashCard`
+/// rồi tự `insert` — việc chạm `ModelContext` thuộc về repository.
+struct NewFlashCard {
+    let english: String
+    let vietnamese: String
+    var phonetic: String = ""
+    var category: String = ""
+    var example: String = ""
+    var isFromBuiltIn: Bool = false
+}
+
 @MainActor
 protocol FlashCardRepository {
     /// Tìm bộ gom tự động theo tên cố định, tạo mới nếu chưa có (chưa lưu store — SwiftData autosave).
     @discardableResult
     func findOrCreateSet(_ collection: FlashCardCollection) -> StudySet
+    /// Tạo một bộ do người dùng đặt tên, kèm thẻ ban đầu. Khác `findOrCreateSet`: bộ này
+    /// không có tên cố định nên **luôn tạo mới**, kể cả khi trùng tên bộ đã có.
+    /// `ownerUserID` do repository gán, call-site không cần biết.
+    @discardableResult
+    func createSet(name: String, detail: String, iconName: String, cards: [NewFlashCard]) -> StudySet
+    /// Tạo bộ mới rồi nhận nuôi các thẻ **đã tồn tại** (dùng cho di trú thẻ mồ côi:
+    /// thẻ có từ trước khi app có khái niệm StudySet).
+    @discardableResult
+    func createSet(name: String, detail: String, iconName: String, adopting cards: [FlashCard]) -> StudySet
     /// Bộ gom `collection` đã chứa từ tiếng Anh này chưa (không phân biệt hoa/thường).
     func contains(english: String, in collection: FlashCardCollection) -> Bool
     /// Thêm một thẻ vào bộ gom `collection`, bỏ qua nếu đã có từ đó. Trả về `true` nếu thực sự thêm.
@@ -77,6 +97,45 @@ final class SwiftDataFlashCardRepository: FlashCardRepository {
             name: collection.name,
             detail: collection.detail,
             iconName: collection.iconName,
+            ownerUserID: currentUserID() ?? ""
+        )
+        modelContext.insert(set)
+        return set
+    }
+
+    @discardableResult
+    func createSet(name: String, detail: String, iconName: String, cards: [NewFlashCard]) -> StudySet {
+        let set = makeSet(name: name, detail: detail, iconName: iconName)
+        for entry in cards {
+            let card = FlashCard(
+                english: entry.english,
+                vietnamese: entry.vietnamese,
+                phonetic: entry.phonetic,
+                category: entry.category,
+                example: entry.example,
+                isFromBuiltIn: entry.isFromBuiltIn
+            )
+            modelContext.insert(card)
+            card.studySet = set
+        }
+        try? modelContext.save()
+        return set
+    }
+
+    @discardableResult
+    func createSet(name: String, detail: String, iconName: String, adopting cards: [FlashCard]) -> StudySet {
+        let set = makeSet(name: name, detail: detail, iconName: iconName)
+        for card in cards { card.studySet = set }
+        try? modelContext.save()
+        return set
+    }
+
+    /// Dựng + insert bộ rỗng với owner hiện tại. Dùng chung cho hai biến thể `createSet`.
+    private func makeSet(name: String, detail: String, iconName: String) -> StudySet {
+        let set = StudySet(
+            name: name,
+            detail: detail,
+            iconName: iconName,
             ownerUserID: currentUserID() ?? ""
         )
         modelContext.insert(set)

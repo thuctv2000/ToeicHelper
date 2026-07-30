@@ -6,6 +6,7 @@ struct StudySetIntervalSettingsView: View {
     @Bindable var studySet: StudySet
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deps) private var deps
 
     enum Unit: String, CaseIterable {
         case minutes = "Phút"
@@ -84,7 +85,7 @@ struct StudySetIntervalSettingsView: View {
 
     private func save() {
         studySet.reviewIntervals = rows.map { TimeInterval($0.value) * $0.unit.seconds }
-        try? modelContext.save()
+        deps.makeFlashCardRepository(modelContext).save()
         dismiss()
     }
 

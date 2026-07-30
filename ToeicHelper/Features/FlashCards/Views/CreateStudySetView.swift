@@ -7,6 +7,7 @@ struct CreateStudySetView: View {
     /// Context của view cha (xem ghi chú ở AddBuiltInSetView).
     let modelContext: ModelContext
     let userID: String
+    @Environment(\.deps) private var deps
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Vocabulary.createdAt, order: .reverse) private var savedVocab: [Vocabulary]
 
@@ -123,39 +124,32 @@ struct CreateStudySetView: View {
     }
 
     private func createSet() {
-        let set = StudySet(
+        let cards: [NewFlashCard]
+        switch source {
+        case .saved:
+            cards = savedVocab
+                .filter { selectedVocab.contains($0.persistentModelID) }
+                .map { NewFlashCard(english: $0.english, vietnamese: $0.vietnamese, phonetic: $0.phonetic) }
+        case .toeic:
+            cards = ToeicVocabularyData.allWords
+                .filter { selectedCategories.contains($0.category) }
+                .map {
+                    NewFlashCard(
+                        english: $0.english,
+                        vietnamese: $0.vietnamese,
+                        phonetic: $0.phonetic,
+                        category: $0.category,
+                        example: $0.example
+                    )
+                }
+        }
+
+        deps.makeFlashCardRepository(modelContext).createSet(
             name: StudySetCatalog.nameWithDate(name.trimmingCharacters(in: .whitespaces)),
             detail: "\(selectedCount) từ • tự tạo",
             iconName: "star.fill",
-            ownerUserID: userID
+            cards: cards
         )
-        modelContext.insert(set)
-
-        switch source {
-        case .saved:
-            for vocab in savedVocab where selectedVocab.contains(vocab.persistentModelID) {
-                let card = FlashCard(
-                    english: vocab.english,
-                    vietnamese: vocab.vietnamese,
-                    phonetic: vocab.phonetic
-                )
-                modelContext.insert(card)
-                card.studySet = set
-            }
-        case .toeic:
-            for word in ToeicVocabularyData.allWords where selectedCategories.contains(word.category) {
-                let card = FlashCard(
-                    english: word.english,
-                    vietnamese: word.vietnamese,
-                    phonetic: word.phonetic,
-                    category: word.category,
-                    example: word.example
-                )
-                modelContext.insert(card)
-                card.studySet = set
-            }
-        }
-        try? modelContext.save()
         dismiss()
     }
 }

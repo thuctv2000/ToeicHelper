@@ -47,7 +47,10 @@ final class ToeicHelperAppDelegate: NSObject, UIApplicationDelegate {
 struct ToeicHelperApp: App {
     @StateObject private var auth = AuthService.shared
     @StateObject private var deepLinkRouter = DeepLinkRouter.shared
-    private let deps = AppDependencies.live()
+    /// Dùng chính `AppDependencies.shared` chứ không dựng `live()` riêng: nếu hai cái
+    /// khác nhau thì view nào không kế thừa environment (sheet cửa sổ riêng trên macOS,
+    /// preview) sẽ rơi về default và nhận một container KHÁC phần còn lại của app.
+    private let deps = AppDependencies.shared
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppAppearance.defaultsKey) private var appearanceRaw: String = AppAppearance.system.rawValue
     @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding: Bool = false

@@ -179,18 +179,17 @@ struct StudySetListView: View {
     /// Gom thẻ cũ (chưa thuộc bộ nào) theo category thành các bộ riêng.
     private func migrateOrphanCards() {
         guard !orphanCards.isEmpty else { return }
+        let repository = deps.makeFlashCardRepository(modelContext)
         let grouped = Dictionary(grouping: orphanCards) { card in
             card.category.isEmpty ? "Khác" : card.category
         }
         for (category, cards) in grouped {
-            let set = StudySet(
+            repository.createSet(
                 name: StudySetCatalog.vietnameseName(for: category),
                 detail: "\(cards.count) từ • bộ cũ",
                 iconName: "tray.full.fill",
-                ownerUserID: userID
+                adopting: cards
             )
-            modelContext.insert(set)
-            for card in cards { card.studySet = set }
         }
     }
 
@@ -198,6 +197,6 @@ struct StudySetListView: View {
     private func migrateLegacySets() {
         guard !legacySets.isEmpty else { return }
         for set in legacySets { set.ownerUserID = userID }
-        try? modelContext.save()
+        deps.makeFlashCardRepository(modelContext).save()
     }
 }

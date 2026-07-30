@@ -90,4 +90,60 @@ struct FlashCardRepositoryTests {
         repo.delete(set)
         #expect(sets(context).isEmpty)
     }
+
+    // MARK: - createSet (bộ do người dùng đặt tên)
+
+    @Test func createSetAttachesCardsAndOwner() throws {
+        let (repo, context) = try makeRepo(userID: "owner-9")
+        let set = repo.createSet(
+            name: "Bộ của tôi",
+            detail: "2 từ",
+            iconName: "star.fill",
+            cards: [
+                NewFlashCard(english: "budget", vietnamese: "ngân sách", phonetic: "/b/"),
+                NewFlashCard(english: "invoice", vietnamese: "hoá đơn", category: "Accounting", example: "Send the invoice."),
+            ]
+        )
+
+        #expect(set.ownerUserID == "owner-9")
+        #expect(set.cards.count == 2)
+        // Mọi thẻ phải thuộc bộ ngay lúc tạo — thẻ mồ côi sẽ bị quét vào bộ "bộ cũ".
+        #expect(set.cards.allSatisfy { $0.studySet === set })
+        let invoice = set.cards.first { $0.english == "invoice" }
+        #expect(invoice?.category == "Accounting")
+        #expect(invoice?.example == "Send the invoice.")
+        #expect(sets(context).count == 1)
+    }
+
+    @Test func createSetAlwaysMakesNewSetEvenWhenNameRepeats() throws {
+        let (repo, context) = try makeRepo()
+        repo.createSet(name: "Trùng tên", detail: "", iconName: "star.fill", cards: [])
+        repo.createSet(name: "Trùng tên", detail: "", iconName: "star.fill", cards: [])
+        // Khác findOrCreateSet: bộ tự do không dedupe theo tên.
+        #expect(sets(context).count == 2)
+    }
+
+    @Test func createSetAdoptingMovesExistingCards() throws {
+        let (repo, context) = try makeRepo(userID: "owner-3")
+        let orphan = FlashCard(english: "orphan", vietnamese: "mồ côi", phonetic: "")
+        context.insert(orphan)
+        #expect(orphan.studySet == nil)
+
+        let set = repo.createSet(name: "Bộ cũ", detail: "1 từ", iconName: "tray.full.fill", adopting: [orphan])
+
+        #expect(orphan.studySet === set)
+        #expect(set.ownerUserID == "owner-3")
+        #expect(set.cards.count == 1)
+        // Nhận nuôi, không nhân bản thẻ.
+        let allCards = (try? context.fetch(FetchDescriptor<FlashCard>())) ?? []
+        #expect(allCards.count == 1)
+    }
+
+    @Test func createSetEmptyCardsStillCreatesSet() throws {
+        let (repo, context) = try makeRepo()
+        let set = repo.createSet(name: "Rỗng", detail: "", iconName: "star.fill", cards: [])
+        #expect(set.cards.isEmpty)
+        #expect(sets(context).count == 1)
+    }
+
 }
