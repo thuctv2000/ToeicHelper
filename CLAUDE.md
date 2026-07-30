@@ -93,9 +93,13 @@ Chu trình mỗi câu: nghe bản gốc → ghi âm đọc theo → chấm đi�
 
 ## Tests
 
-- [DocumentExtractorTests.swift](ToeicHelperTests/DocumentExtractorTests.swift), [RealPDFTests.swift](ToeicHelperTests/RealPDFTests.swift) — trích xuất tài liệu
-- [LocalMatchScorerTests.swift](ToeicHelperTests/LocalMatchScorerTests.swift), [ShadowingResultsStoreTests.swift](ToeicHelperTests/ShadowingResultsStoreTests.swift) — chấm điểm & lưu kết quả shadowing
-- [StudySessionBuilderTests.swift](ToeicHelperTests/StudySessionBuilderTests.swift) — build phiên học
+Swift Testing, chạy bằng `xcodebuild test -scheme ToeicHelper -destination 'platform=iOS Simulator,name=iPhone 17'`.
+
+- **Trích xuất tài liệu**: [DocumentExtractorTests.swift](ToeicHelperTests/DocumentExtractorTests.swift), [RealPDFTests.swift](ToeicHelperTests/RealPDFTests.swift)
+- **Chấm điểm**: [DictationScorerNearMissTests.swift](ToeicHelperTests/DictationScorerNearMissTests.swift), [LocalMatchScorerTests.swift](ToeicHelperTests/LocalMatchScorerTests.swift), [ScorerFactoryTests.swift](ToeicHelperTests/ScorerFactoryTests.swift) (chọn scorer theo entitlement), [StudySessionBuilderTests.swift](ToeicHelperTests/StudySessionBuilderTests.swift)
+- **ViewModel**: [DictationSessionViewModelTests.swift](ToeicHelperTests/DictationSessionViewModelTests.swift), [PracticeTestViewModelTests.swift](ToeicHelperTests/PracticeTestViewModelTests.swift), [NotepadViewModelTests.swift](ToeicHelperTests/NotepadViewModelTests.swift), [VocabularyListViewModelTests.swift](ToeicHelperTests/VocabularyListViewModelTests.swift)
+- **Repository / data-layer**: [FlashCardRepositoryTests.swift](ToeicHelperTests/FlashCardRepositoryTests.swift) (in-memory ModelContainer), [ListeningStoreTests.swift](ToeicHelperTests/ListeningStoreTests.swift) (cache-then-network + offline fallback), [ProgressStoreTests.swift](ToeicHelperTests/ProgressStoreTests.swift) (offline queue/flush/merge)
+- **Persistence**: [JSONFileStoreTests.swift](ToeicHelperTests/JSONFileStoreTests.swift), [DictationResultsStoreTests.swift](ToeicHelperTests/DictationResultsStoreTests.swift), [ShadowingResultsStoreTests.swift](ToeicHelperTests/ShadowingResultsStoreTests.swift), [PracticeTestHistoryStoreTests.swift](ToeicHelperTests/PracticeTestHistoryStoreTests.swift) — mock/inject `fileURL`, giữ nguyên schema JSON cũ
 
 ## Quy ước UI (quan trọng)
 
