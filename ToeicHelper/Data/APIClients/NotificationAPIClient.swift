@@ -34,11 +34,9 @@ final class NotificationAPIClient {
         self.encoder.dateEncodingStrategy = .iso8601
     }
 
-    var baseURL: URL {
-        let stored = UserDefaults.standard.string(forKey: "listeningAPIBaseURL")
-        let raw = (stored?.isEmpty == false ? stored! : "http://localhost:8080")
-        return URL(string: raw) ?? URL(string: "http://localhost:8080")!
-    }
+    /// Dùng chung `APIConfig` với `ListeningAPIClient` — trước đây chỗ này chép lại logic nhưng
+    /// fallback cứng localhost, nên bản RELEASE gọi thông báo về máy dev và fail câm.
+    var baseURL: URL { APIConfig.baseURL }
 
     // MARK: - Devices
 
