@@ -42,8 +42,10 @@ private enum ConnectionCheckResult: Equatable {
 /// Màn hình "Cài đặt chung": cấu hình máy chủ API, phát audio, bộ nhớ đệm, giao diện và thông tin ứng dụng.
 struct AppSettingsView: View {
     @Environment(\.deps) private var deps
-    private static let defaultBaseURL = "http://localhost:8080"
-    private static let baseURLKey = "listeningAPIBaseURL"
+    /// Theo build config (DEBUG → localhost, RELEASE → production). Không hardcode localhost ở đây,
+    /// nếu không bản release sẽ hiện địa chỉ máy dev và nút "Khôi phục mặc định" làm hỏng app.
+    private static let defaultBaseURL = APIConfig.defaultBaseURLString
+    private static let baseURLKey = APIConfig.baseURLDefaultsKey
     private static let autoPlayKey = "listeningAutoPlay"
 
     /// Đổi 2 URL này khi hosting chính sách quyền riêng tư / điều khoản sử dụng thay đổi.
@@ -69,7 +71,9 @@ struct AppSettingsView: View {
 
     var body: some View {
         List {
+            #if DEBUG
             serverSection
+            #endif
             playbackSection
             cacheSection
             appearanceSection
@@ -103,7 +107,7 @@ struct AppSettingsView: View {
     private var serverSection: some View {
         Section("Máy chủ") {
             VStack(alignment: .leading, spacing: 4) {
-                TextField("http://localhost:8080", text: $baseURLText)
+                TextField(Self.defaultBaseURL, text: $baseURLText)
                     #if os(iOS)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -280,9 +284,10 @@ struct AppSettingsView: View {
 
     private var aboutSection: some View {
         Section("Về ứng dụng") {
-            LabeledContent("Phiên bản", value: appVersion)
-            LabeledContent("Build", value: appBuild)
+            LabeledContent("Phiên bản", value: "\(appVersion) (\(appBuild))")
+            #if DEBUG
             LabeledContent("Firebase project", value: firebaseProjectID)
+            #endif
             Link("Chính sách quyền riêng tư", destination: AppSettingsView.privacyPolicyURL)
             Link("Điều khoản sử dụng", destination: AppSettingsView.termsOfUseURL)
         }

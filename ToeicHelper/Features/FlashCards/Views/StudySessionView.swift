@@ -9,6 +9,7 @@ struct StudySessionView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.deps) private var deps
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var progressStore: ProgressStore
 
     @State private var queue: [FlashCard] = []
     @State private var currentIndex = 0
@@ -16,6 +17,10 @@ struct StudySessionView: View {
     @State private var masteredCount = 0
     @State private var cardID = UUID()
     @State private var sessionComplete = false
+    @State private var sessionStart: Date?
+
+    /// Trần thời gian ghi nhận cho một phiên (chống giá trị bất thường, vd để app mở qua đêm).
+    private static let maxSessionSeconds = 2 * 60 * 60
 
     // Tự phát âm khi lật thẻ + chiều học (Anh→Việt / Việt→Anh), nhớ lựa chọn giữa các phiên
     @AppStorage("flashcardAutoSpeak") private var autoSpeak = true
@@ -57,7 +62,11 @@ struct StudySessionView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .onAppear { if queue.isEmpty && !sessionComplete { startSession() } }
+        .onAppear {
+            if queue.isEmpty && !sessionComplete { startSession() }
+            if sessionStart == nil { sessionStart = .now }
+        }
+        .onDisappear { flushStudyTime() }
         // Đổi chiều học giữa chừng: dựng lại thẻ hiện tại về mặt trước để giữ luật "lật rồi mới chấm"
         .onChange(of: directionRaw) { cardID = UUID() }
     }
@@ -171,9 +180,25 @@ struct StudySessionView: View {
         deps.makeFlashCardRepository(modelContext).save()
         if currentIndex + 1 >= queue.count {
             sessionComplete = true
+            // Chốt thời gian ngay khi xong phiên, rồi mở lại mốc cho trường hợp bấm "Học tiếp".
+            flushStudyTime()
+            sessionStart = .now
         } else {
             currentIndex += 1
             cardID = UUID()
         }
+    }
+
+    /// Ghi nhận thời gian học thẻ vào `ProgressStore` để chuỗi ngày và thống kê tính cả Flash Cards
+    /// (trước đây chỉ Luyện nghe ghi nhận, học thẻ cả ngày vẫn ra chuỗi 0 ngày).
+    ///
+    /// Chỉ ghi `seconds`; `sentences` để 0 vì đó là đơn vị của bài nghe — giống cách
+    /// `ListeningLessonDetailView` ghi thời gian nghe.
+    private func flushStudyTime() {
+        guard let start = sessionStart else { return }
+        sessionStart = nil
+        let seconds = min(max(Int(Date.now.timeIntervalSince(start)), 0), Self.maxSessionSeconds)
+        guard seconds > 0 else { return }
+        progressStore.recordActivity(sentences: 0, seconds: seconds)
     }
 }

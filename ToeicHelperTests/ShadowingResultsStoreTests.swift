@@ -43,7 +43,9 @@ struct ShadowingResultsStoreTests {
         let result = try #require(store.result(for: 1))
         #expect(result.assessment.score == 0.5) // giữ điểm cao hơn
         #expect(result.attemptCount == 2)        // vẫn tăng attemptCount
-        #expect(result.recordingFileName == "second.caf") // luôn cập nhật file mới nhất
+        // Bản ghi phải đi liền với điểm được giữ: giữ điểm lần 1 thì cũng giữ file lần 1,
+        // nếu không màn xem lại hiện điểm của lần này mà phát tiếng của lần khác.
+        #expect(result.recordingFileName == "first.caf")
 
         store.upsert(ShadowingSentenceResult(
             position: 1, assessment: makeAssessment(score: 0.9),
@@ -52,7 +54,7 @@ struct ShadowingResultsStoreTests {
         let improved = try #require(store.result(for: 1))
         #expect(improved.assessment.score == 0.9)
         #expect(improved.attemptCount == 3)
-        #expect(improved.recordingFileName == "third.caf")
+        #expect(improved.recordingFileName == "third.caf") // điểm mới cao hơn → lấy cả file mới
     }
 
     @Test func persistAndReload_roundTrips() async throws {
