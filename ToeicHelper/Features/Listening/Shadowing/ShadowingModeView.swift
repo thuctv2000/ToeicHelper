@@ -80,7 +80,14 @@ private struct ShadowingSessionView: View {
     @State private var isRequestingPermission = false
     @State private var showEndConfirm = false
     @EnvironmentObject private var entitlementStore: EntitlementStore
+    @Environment(\.deps) private var deps
     @State private var showPaywall = false
+
+    /// Sóng âm của câu đang xem lại. `nil` = chưa rút xong; `.empty` = không đọc được file.
+    @State private var originalEnvelope: WaveformExtractor.Envelope?
+    @State private var recordingEnvelope: WaveformExtractor.Envelope?
+    /// Câu đang có sóng âm, để không rút lại khi view render lại vì lý do khác.
+    @State private var envelopePosition: Int?
 
     init(
         detail: ListeningLessonDetail,
@@ -115,8 +122,13 @@ private struct ShadowingSessionView: View {
         content
             .onChange(of: autoAdvance) { _, newValue in engine.autoAdvance = newValue }
             .onChange(of: engine.phase) { _, newPhase in
-                if case .review(let position) = newPhase, let result = resultsStore.result(for: position) {
-                    playFeedbackHaptic(success: result.assessment.score >= 0.6)
+                if case .review(let position) = newPhase {
+                    if let result = resultsStore.result(for: position) {
+                        playFeedbackHaptic(success: result.assessment.score >= 0.6)
+                    }
+                    Task { await loadEnvelopes(for: position) }
+                } else {
+                    envelopePosition = nil
                 }
             }
             .onDisappear { engine.cancelSession() }
@@ -444,6 +456,8 @@ private struct ShadowingSessionView: View {
             }
 
             VStack(spacing: 10) {
+                waveformBlock
+
                 HStack(spacing: 10) {
                     Button("Bản gốc") { engine.replayOriginal() }
                         .buttonStyle(.bordered)
@@ -476,6 +490,51 @@ private struct ShadowingSessionView: View {
         if accuracy >= 80 { return .green }
         if accuracy >= 60 { return .orange }
         return .red
+    }
+
+    // MARK: - Sóng âm so sánh
+
+    @ViewBuilder
+    private var waveformBlock: some View {
+        if let original = originalEnvelope, let recording = recordingEnvelope,
+           !original.isEmpty, !recording.isEmpty {
+            WaveformComparisonView(original: original, recording: recording)
+        } else if originalEnvelope == nil || recordingEnvelope == nil {
+            // Đang rút sóng — giữ chỗ đúng chiều cao để khối kết quả không nhảy.
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .frame(height: 90)
+        }
+        // Rút không ra (file thiếu/hỏng): không hiện gì, waveform chỉ là phần phụ trợ.
+    }
+
+    /// Rút sóng âm cho câu đang xem lại. Bản gốc lấy từ cache local; chưa cache thì bỏ qua thay vì
+    /// tải lại — người dùng vừa nghe câu đó nên hầu như luôn đã có trong cache.
+    private func loadEnvelopes(for position: Int) async {
+        guard envelopePosition != position else { return }
+        envelopePosition = position
+        originalEnvelope = nil
+        recordingEnvelope = nil
+
+        let recordingURL = engine.currentRecordingURL
+        let originalURL = engine.currentSentence
+            .flatMap { URL(string: $0.audioURL) }
+            .flatMap { deps.audioCache.localURL(for: $0) }
+
+        // Rút song song hai file — mỗi file mất vài chục ms, làm tuần tự thì người dùng thấy giật.
+        async let original: WaveformExtractor.Envelope = {
+            guard let originalURL else { return .empty }
+            return await WaveformExtractor.envelope(from: originalURL)
+        }()
+        async let recording: WaveformExtractor.Envelope = {
+            guard let recordingURL else { return .empty }
+            return await WaveformExtractor.envelope(from: recordingURL)
+        }()
+
+        let (originalResult, recordingResult) = await (original, recording)
+        guard envelopePosition == position else { return }  // đã sang câu khác trong lúc rút
+        originalEnvelope = originalResult
+        recordingEnvelope = recordingResult
     }
 
     private var hasRecording: Bool {

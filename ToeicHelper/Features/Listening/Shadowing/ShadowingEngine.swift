@@ -154,6 +154,14 @@ final class ShadowingEngine: ObservableObject {
         return sentence(at: position)
     }
 
+    /// File ghi âm của câu đang xem lại, nếu còn trên đĩa. Dùng để vẽ waveform so sánh.
+    var currentRecordingURL: URL? {
+        guard case .review(let position) = phase,
+              let fileName = resultsStore.result(for: position)?.recordingFileName else { return nil }
+        let url = Self.recordingsDirectory().appendingPathComponent(fileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     private var currentPhasePosition: Int? {
         switch phase {
         case .listening(let position), .recording(let position), .scoring(let position), .review(let position):
@@ -214,10 +222,11 @@ final class ShadowingEngine: ObservableObject {
 
         phase = .recording(position: position)
         // Trần an toàn, KHÔNG phải thời lượng kỳ vọng: `speech.record` tự dừng sau ~1.2s im lặng
-        // khi người dùng đọc xong, nên để rộng tay không làm phiên dài ra. Hệ số 1.3 cũ quá chật —
-        // người mới học đọc chậm hơn bản gốc là bị cắt giữa câu rồi bị chấm thiếu từ, tức là phạt
-        // đúng nhóm cần luyện nhất.
-        let maxDuration = max(6.0, Double(sentence.durationMs) / 1000 * 2.5 + 2.0)
+        // khi người dùng đọc xong. Hệ số 1.3 cũ quá chật — người mới học đọc chậm hơn bản gốc là
+        // bị cắt giữa câu rồi bị chấm thiếu từ, tức phạt đúng nhóm cần luyện nhất. Hệ số 2.0 phủ
+        // được người đọc chậm gấp đôi bản gốc; nới hơn nữa thì ở nơi ồn (silence-detect không kích
+        // hoạt) người dùng phải ngồi chờ hết trần.
+        let maxDuration = max(5.0, Double(sentence.durationMs) / 1000 * 2.0 + 1.5)
 
         do {
             let recording = try await speech.record(maxDuration: maxDuration)
