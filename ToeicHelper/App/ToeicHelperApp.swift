@@ -73,6 +73,9 @@ struct ToeicHelperApp: App {
         #endif
         NotificationService.shared.refreshAuthorizationStatus()
         NotificationService.shared.restoreDailyReminderIfNeeded()
+        // Dọn file ghi âm Shadowing của các phiên trước. Chạy lúc khởi động vì khi đó chắc chắn
+        // không có phiên nào đang phát lại bản ghi của mình.
+        SpeechRecognitionService.cleanupOldRecordings()
     }
 
     var body: some Scene {
