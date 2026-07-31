@@ -18,6 +18,8 @@ struct StudySessionView: View {
     @State private var cardID = UUID()
     @State private var sessionComplete = false
     @State private var sessionStart: Date?
+    /// Thẻ vừa chấm + trạng thái SRS trước khi chấm, để hoàn tác một bước.
+    @State private var lastGrade: (index: Int, snapshot: FlashCard.SRSSnapshot, wasMastered: Bool)?
 
     /// Trần thời gian ghi nhận cho một phiên (chống giá trị bất thường, vd để app mở qua đêm).
     private static let maxSessionSeconds = 2 * 60 * 60
@@ -42,20 +44,25 @@ struct StudySessionView: View {
                     card: queue[currentIndex],
                     direction: direction,
                     onDifficulty: { difficulty in
+                        lastGrade = (currentIndex, queue[currentIndex].srsSnapshot, false)
                         queue[currentIndex].mark(difficulty)
                         reviewedCount += 1
                         nextCard()
                     },
                     onMastered: {
+                        lastGrade = (currentIndex, queue[currentIndex].srsSnapshot, true)
                         queue[currentIndex].markMastered()
                         masteredCount += 1
                         nextCard()
                     }
                 )
                 .id(cardID)
+                // `fixedSize` để thẻ lấy đúng chiều cao nội dung; thiếu nó thì frame cha vẫn kéo
+                // thẻ cao hết màn hình và một từ ngắn nằm lọt thỏm giữa vùng trắng.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding()
                 .readableWidth()
-                .frame(maxHeight: .infinity)
+                .frame(maxHeight: .infinity, alignment: .center)
             }
         }
         .navigationTitle(studySet.name)
@@ -109,6 +116,17 @@ struct StudySessionView: View {
                 .help(autoSpeak ? "Tắt tự phát âm khi lật thẻ" : "Bật tự phát âm khi lật thẻ")
                 .accessibilityLabel(autoSpeak ? "Tự phát âm: bật" : "Tự phát âm: tắt")
 
+                Button {
+                    undoLastGrade()
+                } label: {
+                    Label("Hoàn tác", systemImage: "arrow.uturn.backward")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .disabled(lastGrade == nil)
+                .foregroundStyle(lastGrade == nil ? Color.secondary : Color.accentColor)
+                .accessibilityLabel("Hoàn tác lần chấm vừa rồi")
+
                 Label("\(masteredCount)", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(.green)
                     .font(.caption)
@@ -123,12 +141,29 @@ struct StudySessionView: View {
         ContentUnavailableView {
             Label("Không có từ để học", systemImage: "checkmark.circle")
         } description: {
-            Text("Bộ này chưa có từ mới hoặc từ cần ôn. Quay lại sau nhé!")
+            Text(nextDueDescription)
         } actions: {
             Button("Quay lại") { dismiss() }
                 .buttonStyle(.borderedProminent)
         }
         .frame(maxHeight: .infinity)
+    }
+
+    /// Nói rõ khi nào có thẻ để ôn tiếp — "quay lại sau" không cho người dùng biết là bao lâu.
+    private var nextDueDescription: String {
+        let upcoming = studySet.cards
+            .filter { !$0.isMastered && $0.lastReviewedAt != nil }
+            .map(\.nextReviewDate)
+            .filter { $0 > .now }
+            .min()
+
+        guard let upcoming else {
+            return "Bộ này chưa có từ mới hoặc từ cần ôn."
+        }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "vi_VN")
+        formatter.unitsStyle = .full
+        return "Đã ôn hết cho lúc này. Thẻ tiếp theo đến hạn \(formatter.localizedString(for: upcoming, relativeTo: .now))."
     }
 
     private var sessionCompleteView: some View {
@@ -171,6 +206,24 @@ struct StudySessionView: View {
         reviewedCount = 0
         masteredCount = 0
         sessionComplete = false
+        cardID = UUID()
+    }
+
+    /// Trả thẻ vừa chấm về đúng lịch cũ và quay lại thẻ đó. Chỉ lùi được một bước —
+    /// đủ để cứu một lần vuốt/bấm nhầm, là tình huống thực tế duy nhất cần hoàn tác.
+    private func undoLastGrade() {
+        guard let last = lastGrade, queue.indices.contains(last.index) else { return }
+        queue[last.index].restore(last.snapshot)
+        deps.makeFlashCardRepository(modelContext).save()
+
+        if last.wasMastered {
+            masteredCount = max(0, masteredCount - 1)
+        } else {
+            reviewedCount = max(0, reviewedCount - 1)
+        }
+        currentIndex = last.index
+        sessionComplete = false
+        lastGrade = nil
         cardID = UUID()
     }
 

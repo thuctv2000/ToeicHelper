@@ -49,7 +49,7 @@ struct NotepadViewModelTests {
             addedCards.append((english, collection))
             return true
         }
-        func addCards(_ cards: [(english: String, vietnamese: String, phonetic: String)], to collection: FlashCardCollection) {}
+        func addCards(_ cards: [(english: String, vietnamese: String, phonetic: String, example: String)], to collection: FlashCardCollection) {}
         @discardableResult
         func createSet(name: String, detail: String, iconName: String, cards: [NewFlashCard]) -> StudySet {
             StudySet(name: name, detail: detail, iconName: iconName)

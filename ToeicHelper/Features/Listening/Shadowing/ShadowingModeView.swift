@@ -162,9 +162,31 @@ private struct ShadowingSessionView: View {
                 .padding()
                 .cardBackground()
 
-                Toggle("Tự chuyển câu", isOn: $autoAdvance)
-                    .padding()
-                    .cardBackground()
+                VStack(spacing: 0) {
+                    Toggle("Tự chuyển câu", isOn: $autoAdvance)
+                    Divider().padding(.vertical, 10)
+                    // LabeledContent để nhãn nằm trái, control nằm phải giống hàng Toggle ở trên —
+                    // Picker trần ngoài Form chỉ hiện giá trị, người dùng không biết nó là gì.
+                    LabeledContent("Tốc độ nghe") {
+                        Picker("Tốc độ nghe", selection: $engine.listenRate) {
+                            ForEach(ShadowingEngine.listenRateOptions, id: \.self) { rate in
+                                Text(Self.rateLabel(rate)).tag(rate)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                    Divider().padding(.vertical, 10)
+                    LabeledContent("Nghe mỗi câu") {
+                        Picker("Nghe mỗi câu", selection: $engine.listenRepeat) {
+                            ForEach(1...5, id: \.self) { count in
+                                Text("\(count) lần").tag(count)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                }
+                .padding()
+                .cardBackground()
 
                 if speech.permissionStatus == .denied {
                     permissionDeniedView
@@ -188,6 +210,10 @@ private struct ShadowingSessionView: View {
             .padding()
             .readableWidth()
         }
+    }
+
+    private static func rateLabel(_ rate: Float) -> String {
+        rate == 1.0 ? "Bình thường" : String(format: "%g×", rate)
     }
 
     private var permissionDeniedView: some View {

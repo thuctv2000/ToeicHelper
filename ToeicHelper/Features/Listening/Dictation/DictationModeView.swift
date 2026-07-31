@@ -144,6 +144,12 @@ struct DictationModeView: View {
         }
     }
 
+    /// Đưa con trỏ vào ô nhập khi sang một câu chưa chấm — trước đây mỗi câu tốn thêm một lần
+    /// chạm chỉ để bắt đầu gõ. Câu đã chấm thì không focus vì không gõ được nữa.
+    private func focusInputIfUnanswered() {
+        inputFocused = viewModel.states[viewModel.currentIndex].results == nil
+    }
+
     /// Chấm câu hiện tại; rung haptic + bỏ focus nếu thực sự có chấm.
     private func submit() {
         if let isFullyCorrect = viewModel.submit() {
@@ -339,6 +345,14 @@ struct DictationModeView: View {
             Button("Đáp án") { viewModel.reveal() }
                 .buttonStyle(.bordered)
 
+            if viewModel.states[viewModel.currentIndex].results != nil {
+                Button("Làm lại câu này") {
+                    viewModel.retryCurrentSentence()
+                    inputFocused = true
+                }
+                .buttonStyle(.bordered)
+            }
+
             Spacer()
         }
     }
@@ -347,7 +361,7 @@ struct DictationModeView: View {
         HStack(spacing: 10) {
             Button("Câu trước") {
                 viewModel.previous()
-                inputFocused = false
+                focusInputIfUnanswered()
             }
             .buttonStyle(.bordered)
             .disabled(viewModel.currentIndex == 0)
@@ -356,7 +370,7 @@ struct DictationModeView: View {
 
             Button("Câu tiếp") {
                 viewModel.next()
-                inputFocused = false
+                focusInputIfUnanswered()
             }
             .buttonStyle(.bordered)
             .disabled(viewModel.currentIndex >= sentences.count - 1)
@@ -371,7 +385,7 @@ struct DictationModeView: View {
                 Spacer()
                 Button {
                     deps.makeFlashCardRepository(modelContext)
-                        .addCards(detail.vocab.map { ($0.word, $0.meaningVi, $0.phonetic ?? "") }, to: .listening)
+                        .addCards(detail.vocab.map { ($0.word, $0.meaningVi, $0.phonetic ?? "", detail.exampleSentence(for: $0.word)) }, to: .listening)
                 } label: {
                     Label("Thêm tất cả", systemImage: "plus.rectangle.on.folder")
                         .font(.caption)

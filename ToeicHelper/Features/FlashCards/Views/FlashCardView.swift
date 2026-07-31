@@ -106,7 +106,9 @@ struct FlashCardView: View {
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 12)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Co theo nội dung với sàn chiều cao, thay vì giãn hết màn hình: một từ ngắn nằm giữa
+        // một thẻ cao nguyên màn hình trông như lỗi render.
+        .frame(maxWidth: .infinity, minHeight: 340)
         .background(cardBackground)
     }
 
@@ -185,7 +187,9 @@ struct FlashCardView: View {
             .tint(.green)
             .padding(.bottom, 18)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Co theo nội dung với sàn chiều cao, thay vì giãn hết màn hình: một từ ngắn nằm giữa
+        // một thẻ cao nguyên màn hình trông như lỗi render.
+        .frame(maxWidth: .infinity, minHeight: 340)
         .background(cardBackground)
         .overlay(
             RoundedRectangle(cornerRadius: 20)

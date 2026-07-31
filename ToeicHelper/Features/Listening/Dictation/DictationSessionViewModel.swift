@@ -207,6 +207,22 @@ final class DictationSessionViewModel {
         checkLessonFinished()
     }
 
+    /// Xoá kết quả của riêng câu hiện tại để gõ lại. Trước đây chỉ có "Làm lại câu sai" (reset
+    /// TẤT CẢ câu sai) hoặc "Làm lại từ đầu" — muốn thử lại một câu là phải hi sinh các câu khác.
+    ///
+    /// Không đụng `revealed`: đã xem đáp án rồi thì lần gõ lại không còn là bài kiểm tra thật,
+    /// giữ cờ đó để tổng kết vẫn trung thực.
+    func retryCurrentSentence() {
+        guard states[currentIndex].results != nil else { return }
+        let wasRevealed = states[currentIndex].revealed
+        states[currentIndex] = DictationSentenceState()
+        states[currentIndex].revealed = wasRevealed
+        resultsStore.clear(position: currentIndex)
+        userInput = ""
+        autoAdvanceTask?.cancel()
+        playCurrent()
+    }
+
     func cycleHint() {
         let level = states[currentIndex].hintLevel
         states[currentIndex].hintLevel = level >= 2 ? 0 : level + 1
