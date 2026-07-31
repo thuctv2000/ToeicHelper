@@ -29,12 +29,14 @@ final class ShadowingResultsStore: ObservableObject {
     // MARK: - API công khai
 
     /// Thêm/cập nhật kết quả cho một câu: giữ lại điểm cao hơn giữa kết quả cũ và mới,
-    /// nhưng luôn tăng attemptCount và cập nhật recordingFileName mới nhất.
+    /// và tăng attemptCount.
+    ///
+    /// `recordingFileName` đi liền với assessment được giữ — không ghi đè bằng file mới nhất,
+    /// nếu không màn xem lại sẽ hiện điểm của lần đọc này nhưng phát bản ghi của lần đọc khác.
     func upsert(_ result: ShadowingSentenceResult) {
         if let existing = record.results[result.position] {
             var merged = existing.assessment.score >= result.assessment.score ? existing : result
             merged.attemptCount = existing.attemptCount + 1
-            merged.recordingFileName = result.recordingFileName
             merged.updatedAt = .now
             record.results[result.position] = merged
         } else {

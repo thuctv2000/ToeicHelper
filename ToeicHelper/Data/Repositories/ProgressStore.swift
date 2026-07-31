@@ -180,8 +180,10 @@ final class ProgressStore: ObservableObject {
     /// Đếm số ngày liên tiếp có hoạt động (sentences > 0), lùi từ hôm nay; best = chuỗi dài nhất từng có.
     private func streaks() -> (current: Int, best: Int) {
         let calendar = Calendar.current
+        // Tính mọi ngày CÓ HỌC, không riêng ngày có chép chính tả: học Flash Cards hoặc chỉ nghe
+        // bài đều ghi `seconds` mà `sentences` = 0, lọc theo sentences sẽ bỏ sót các ngày đó.
         let sortedDays = dailyActivity
-            .filter { $0.value.sentences > 0 }
+            .filter { $0.value.sentences > 0 || $0.value.seconds > 0 }
             .compactMap { key -> Date? in Self.date(fromKey: key.key) }
             .sorted()
 

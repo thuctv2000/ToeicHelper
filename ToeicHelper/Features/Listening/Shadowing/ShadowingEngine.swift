@@ -104,11 +104,17 @@ final class ShadowingEngine: ObservableObject {
     }
 
     /// Ghi âm lại và chấm lại câu đang xem lại (không tính là câu mới trong tiến trình phiên).
+    ///
+    /// Phải tự trả `sessionTask` về nil khi xong — `runSession()` có `defer` riêng, còn nhánh này
+    /// thì không, nên nếu thiếu thì `advance()`/`retryCurrentSentence()` bị guard chặn vĩnh viễn
+    /// và phiên kẹt lại ở câu vừa thử.
     func retryCurrentSentence() {
         guard case .review(let position) = phase, let sentence = sentence(at: position) else { return }
         guard sessionTask == nil else { return }
         sessionTask = Task { [weak self] in
-            await self?.recordAndScore(sentence: sentence)
+            guard let self else { return }
+            defer { self.sessionTask = nil }
+            await self.recordAndScore(sentence: sentence)
         }
     }
 
