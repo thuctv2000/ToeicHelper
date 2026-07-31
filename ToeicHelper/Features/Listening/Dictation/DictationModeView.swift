@@ -120,9 +120,10 @@ struct DictationModeView: View {
         viewModel.stopPlayback = { [player] in
             player.stop()
         }
-        viewModel.onSentenceCompleted = { _ in
+        viewModel.onSentenceCompleted = { index in
             progressStore.recordSentenceCompleted(
                 lessonID: detail.id,
+                position: index,
                 totalSentences: detail.sentences.count,
                 lessonTitle: detail.title,
                 topic: detail.topic
