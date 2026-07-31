@@ -5,9 +5,11 @@ import SwiftUI
 struct AccountView: View {
     @ObservedObject var auth: AuthService
     @EnvironmentObject private var progressStore: ProgressStore
+    @EnvironmentObject private var entitlementStore: EntitlementStore
     @Environment(\.deps) private var deps
     @ObservedObject private var notificationService = NotificationService.shared
     @State private var showingSignIn = false
+    @State private var showingPaywall = false
     @State private var showingDeleteConfirm = false
     @State private var isDeletingAccount = false
     @State private var deleteErrorMessage: String?
@@ -33,6 +35,8 @@ struct AccountView: View {
                     }
                     .padding(.vertical, 8)
                 }
+
+                premiumSection
 
                 Section {
                     if auth.isAnonymous {
@@ -120,6 +124,9 @@ struct AccountView: View {
             .sheet(isPresented: $showingSignIn) {
                 SignInView(auth: auth)
             }
+            .sheet(isPresented: $showingPaywall) {
+                PaywallView()
+            }
             .confirmationDialog(
                 "Hành động này xoá vĩnh viễn tiến độ học và tài khoản, không hoàn tác được",
                 isPresented: $showingDeleteConfirm,
@@ -140,6 +147,33 @@ struct AccountView: View {
                 Button("Đã hiểu", role: .cancel) { deleteErrorMessage = nil }
             } message: {
                 Text(deleteErrorMessage ?? "")
+            }
+        }
+    }
+
+    /// Điểm vào Premium duy nhất ngoài màn Shadowing — cũng là đường tới nút "Khôi phục giao dịch"
+    /// (nằm trong `PaywallView`). Không đặt sau `#if os(iOS)` vì macOS không có Shadowing, nếu
+    /// thiếu mục này thì trên macOS không có cách nào mua hoặc khôi phục gói.
+    @ViewBuilder
+    private var premiumSection: some View {
+        Section {
+            Button {
+                showingPaywall = true
+            } label: {
+                HStack {
+                    Label(
+                        entitlementStore.isPremium ? "Quản lý gói Premium" : "Nâng cấp Premium",
+                        systemImage: entitlementStore.isPremium ? "checkmark.seal.fill" : "sparkles"
+                    )
+                    Spacer()
+                    Text(entitlementStore.isPremium ? "Đang hoạt động" : "Miễn phí")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } footer: {
+            if !entitlementStore.isPremium {
+                Text("Premium mở khoá chấm phát âm chi tiết từng từ và điểm fluency khi luyện Shadowing.")
             }
         }
     }
@@ -216,4 +250,5 @@ struct AccountView: View {
 #Preview {
     AccountView(auth: AuthService.shared)
         .environmentObject(AppDependencies.live().progress)
+        .environmentObject(EntitlementStore.shared)
 }

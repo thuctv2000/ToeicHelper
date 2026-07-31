@@ -575,10 +575,4 @@ enum ToeicVocabularyData {
         ToeicWord(english: "outpatient", vietnamese: "bệnh nhân ngoại trú", phonetic: "/ˈaʊtpeɪʃnt/", category: "Hospitals", example: "Outpatient services are available."),
         ToeicWord(english: "surgeon", vietnamese: "bác sĩ phẫu thuật", phonetic: "/ˈsɜːrdʒən/", category: "Hospitals", example: "The surgeon is very experienced."),
     ]
-
-    // MARK: - Category list
-    static var allCategories: [String] {
-        let cats = allWords.map { $0.category }
-        return Array(Set(cats)).sorted()
-    }
 }
