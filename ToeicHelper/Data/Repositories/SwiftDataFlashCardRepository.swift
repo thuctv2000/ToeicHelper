@@ -66,7 +66,7 @@ protocol FlashCardRepository {
     @discardableResult
     func addCard(english: String, vietnamese: String, phonetic: String, to collection: FlashCardCollection) -> Bool
     /// Thêm nhiều thẻ (mỗi phần tử là english/vietnamese/phonetic) vào bộ gom, khử trùng theo english.
-    func addCards(_ cards: [(english: String, vietnamese: String, phonetic: String)], to collection: FlashCardCollection)
+    func addCards(_ cards: [(english: String, vietnamese: String, phonetic: String, example: String)], to collection: FlashCardCollection)
     /// Xoá một bộ (cascade tới thẻ).
     func delete(_ set: StudySet)
     /// Đổi tên một bộ rồi lưu.
@@ -162,11 +162,11 @@ final class SwiftDataFlashCardRepository: FlashCardRepository {
         return true
     }
 
-    func addCards(_ cards: [(english: String, vietnamese: String, phonetic: String)], to collection: FlashCardCollection) {
+    func addCards(_ cards: [(english: String, vietnamese: String, phonetic: String, example: String)], to collection: FlashCardCollection) {
         let set = findOrCreateSet(collection)
         var existingWords = Set(set.cards.map { $0.english.lowercased() })
         for entry in cards where !existingWords.contains(entry.english.lowercased()) {
-            let card = FlashCard(english: entry.english, vietnamese: entry.vietnamese, phonetic: entry.phonetic)
+            let card = FlashCard(english: entry.english, vietnamese: entry.vietnamese, phonetic: entry.phonetic, example: entry.example)
             modelContext.insert(card)
             card.studySet = set
             existingWords.insert(entry.english.lowercased())

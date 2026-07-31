@@ -66,13 +66,15 @@ struct FlashCardRepositoryTests {
         let (repo, context) = try makeRepo()
         repo.addCard(english: "apple", vietnamese: "táo", phonetic: "", to: .listening)
         repo.addCards([
-            ("apple", "táo-2", ""),      // trùng
-            ("banana", "chuối", ""),
-            ("Banana", "chuối-2", "")    // trùng trong cùng lô
+            ("apple", "táo-2", "", ""),                      // trùng
+            ("banana", "chuối", "", "I ate a banana."),
+            ("Banana", "chuối-2", "", "")                    // trùng trong cùng lô
         ], to: .listening)
         let set = sets(context).first { $0.name == FlashCardCollection.listening.name }
         #expect(Set(set?.cards.map { $0.english.lowercased() } ?? []) == ["apple", "banana"])
         #expect(set?.cards.count == 2)
+        // Câu ví dụ đi kèm phải được lưu vào thẻ, không bị bỏ rơi.
+        #expect(set?.cards.first { $0.english == "banana" }?.example == "I ate a banana.")
     }
 
     @Test func renameTrimsAndIgnoresEmpty() throws {

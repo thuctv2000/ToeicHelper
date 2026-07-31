@@ -19,6 +19,18 @@ final class ShadowingEngine: ObservableObject {
     @Published var autoAdvance: Bool = false
     @Published private(set) var lastError: String?
 
+    /// Tốc độ nghe câu gốc trước khi đọc theo. Nghe chậm rồi tăng dần là cách luyện shadowing
+    /// tiêu chuẩn; dùng `transientRate` nên không đụng tốc độ mặc định của toàn app.
+    @Published var listenRate: Float = 1.0
+    /// Số lần phát câu gốc trước mỗi lượt ghi âm (1–5). Lặp nhiều lần cùng một câu là cơ chế
+    /// cốt lõi của shadowing, trước đây không có nên mỗi câu chỉ nghe được đúng một lần.
+    @Published var listenRepeat: Int = 1
+
+    /// Các mức tốc độ cho picker.
+    static let listenRateOptions: [Float] = [0.5, 0.75, 1.0, 1.25]
+    /// Khoảng nghỉ giữa hai lần phát lặp.
+    private static let repeatGapNanos: UInt64 = 600_000_000
+
     private let detail: ListeningLessonDetail
     private let player: ListeningAudioPlayer
     private let speech: SpeechRecognitionService
@@ -91,7 +103,10 @@ final class ShadowingEngine: ObservableObject {
 
     func replayOriginal() {
         guard case .review(let position) = phase, let sentence = sentence(at: position) else { return }
-        player.play(urlString: sentence.audioURL)
+        player.transientRate = listenRate
+        player.play(urlString: sentence.audioURL) { [weak player] in
+            player?.transientRate = nil
+        }
     }
 
     /// Phát lại bản ghi âm của người dùng cho câu đang xem lại.
@@ -194,7 +209,7 @@ final class ShadowingEngine: ObservableObject {
         let position = sentence.position
 
         phase = .listening(position: position)
-        await playAndWait(urlString: sentence.audioURL)
+        await listenToOriginal(urlString: sentence.audioURL)
         if Task.isCancelled { return }
 
         phase = .recording(position: position)
@@ -232,6 +247,22 @@ final class ShadowingEngine: ObservableObject {
 
         if Task.isCancelled { return }
         phase = .review(position: position)
+    }
+
+    /// Phát câu gốc `listenRepeat` lần ở tốc độ `listenRate`, rồi trả tốc độ về mặc định của app
+    /// trước khi chuyển sang ghi âm.
+    private func listenToOriginal(urlString: String) async {
+        player.transientRate = listenRate
+        defer { player.transientRate = nil }
+
+        let times = max(1, min(listenRepeat, 5))
+        for round in 0..<times {
+            if Task.isCancelled { return }
+            await playAndWait(urlString: urlString)
+            if round < times - 1 {
+                try? await Task.sleep(nanoseconds: Self.repeatGapNanos)
+            }
+        }
     }
 
     /// Phát audio và chờ tới khi phát xong (dùng continuation qua onFinished của player).

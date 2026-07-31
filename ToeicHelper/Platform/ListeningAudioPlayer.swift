@@ -22,6 +22,16 @@ final class ListeningAudioPlayer: ObservableObject {
         }
     }
 
+    /// Tốc độ áp cho riêng luồng phát hiện tại, KHÔNG ghi vào UserDefaults. Shadowing dùng để
+    /// nghe chậm mà không đụng tốc độ mặc định người dùng đã đặt cho toàn app. `nil` = theo
+    /// `playbackRate`.
+    var transientRate: Float? {
+        didSet { applyRateIfNeeded() }
+    }
+
+    /// Tốc độ thực sự đang áp dụng.
+    private var effectiveRate: Float { transientRate ?? playbackRate }
+
     /// Khi bật, phát lại câu hiện tại từ đầu mỗi khi phát xong (dùng cho chế độ nghe từng câu).
     var loopEnabled = false
 
@@ -195,8 +205,8 @@ final class ListeningAudioPlayer: ObservableObject {
 
     /// Áp lại tốc độ phát sau khi gọi play() (AVPlayer reset rate về 1.0 khi play() được gọi).
     private func applyRateIfNeeded() {
-        guard let player, playbackRate != 1.0 else { return }
-        player.rate = playbackRate
+        guard let player, effectiveRate != 1.0 else { return }
+        player.rate = effectiveRate
     }
 
     func togglePlayPause() {
@@ -206,8 +216,8 @@ final class ListeningAudioPlayer: ObservableObject {
             isPlaying = false
         } else {
             player.play()
-            if playbackRate != 1.0 {
-                player.rate = playbackRate
+            if effectiveRate != 1.0 {
+                player.rate = effectiveRate
             }
             isPlaying = true
         }
@@ -295,7 +305,7 @@ final class ListeningAudioPlayer: ObservableObject {
         info[MPMediaItemPropertyArtist] = "ToeicHelper"
         info[MPMediaItemPropertyPlaybackDuration] = duration
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
-        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? playbackRate : 0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? effectiveRate : 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 

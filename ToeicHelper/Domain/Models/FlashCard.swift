@@ -119,6 +119,38 @@ final class FlashCard {
         }
     }
 
+    // MARK: - Hoàn tác
+
+    /// Ảnh chụp các trường SRS của thẻ, đủ để trả thẻ về đúng trạng thái trước một lần chấm.
+    struct SRSSnapshot {
+        let level: Int
+        let nextReviewDate: Date
+        let correctCount: Int
+        let wrongCount: Int
+        let lastReviewedAt: Date?
+        let isMastered: Bool
+    }
+
+    var srsSnapshot: SRSSnapshot {
+        SRSSnapshot(
+            level: level,
+            nextReviewDate: nextReviewDate,
+            correctCount: correctCount,
+            wrongCount: wrongCount,
+            lastReviewedAt: lastReviewedAt,
+            isMastered: isMastered
+        )
+    }
+
+    func restore(_ snapshot: SRSSnapshot) {
+        level = snapshot.level
+        nextReviewDate = snapshot.nextReviewDate
+        correctCount = snapshot.correctCount
+        wrongCount = snapshot.wrongCount
+        lastReviewedAt = snapshot.lastReviewedAt
+        isMastered = snapshot.isMastered
+    }
+
     // MARK: - Đặt lịch ôn theo độ khó
     private func reschedule(for level: Int) {
         self.level = level
@@ -133,16 +165,20 @@ final class FlashCard {
         reschedule(for: max(0, level - 1))
     }
 
-    /// Trung bình → giữ nguyên level (nhưng tối thiểu nhích khỏi 0).
+    /// Trung bình → lên một bậc.
     func markMedium() {
         correctCount += 1
-        reschedule(for: max(level, 1))
+        reschedule(for: min(activeMaxLevel, level + 1))
     }
 
-    /// Dễ → tăng level, giãn lịch xa hơn.
+    /// Dễ → lên hai bậc, giãn lịch xa hơn hẳn.
+    ///
+    /// Trước đây Trung bình giữ nguyên level còn Dễ mới +1, nên với thẻ chưa học (level 0)
+    /// cả hai cùng ra một khoảng thời gian — người dùng thấy ba nút nhưng chỉ có hai lựa chọn
+    /// thật, mà thẻ mới chiếm phần lớn mỗi phiên.
     func markEasy() {
         correctCount += 1
-        reschedule(for: min(activeMaxLevel, level + 1))
+        reschedule(for: min(activeMaxLevel, level + 2))
     }
 
     /// Đã thuộc → loại khỏi vòng ôn (chỉ đặt thủ công).
@@ -168,8 +204,8 @@ final class FlashCard {
     func previewLevel(for difficulty: ReviewDifficulty) -> Int {
         switch difficulty {
         case .hard: return max(0, level - 1)
-        case .medium: return max(level, 1)
-        case .easy: return min(activeMaxLevel, level + 1)
+        case .medium: return min(activeMaxLevel, level + 1)
+        case .easy: return min(activeMaxLevel, level + 2)
         }
     }
 

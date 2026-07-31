@@ -372,7 +372,7 @@ private struct ListenModeView: View {
     private var addAllVocabButton: some View {
         Button {
             deps.makeFlashCardRepository(modelContext)
-                .addCards(detail.vocab.map { ($0.word, $0.meaningVi, $0.phonetic ?? "") }, to: .listening)
+                .addCards(detail.vocab.map { ($0.word, $0.meaningVi, $0.phonetic ?? "", detail.exampleSentence(for: $0.word)) }, to: .listening)
         } label: {
             Label("Thêm tất cả vào Flash Cards", systemImage: "plus.rectangle.on.folder")
         }

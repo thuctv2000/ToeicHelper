@@ -61,6 +61,15 @@ struct ListeningLessonDetail: Codable, Hashable, Identifiable {
     /// Chi tiết bài học không trả về `sentence_count` (chỉ danh sách bài trả) — tính lại từ `sentences`.
     var sentenceCount: Int { sentences.count }
 
+    /// Câu đầu tiên trong bài có chứa `word`, dùng làm câu ví dụ khi thêm từ vào flashcard.
+    /// Backend không trả kèm ví dụ cho `vocab`, nhưng transcript thì luôn có từ đó trong ngữ cảnh —
+    /// không lấy thì mặt sau thẻ trống trơn.
+    func exampleSentence(for word: String) -> String {
+        let needle = word.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !needle.isEmpty else { return "" }
+        return sentences.first { $0.textDisplay.lowercased().contains(needle) }?.textDisplay ?? ""
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, title, topic, subtopic, level, speakers, sentences, vocab
         case contentType = "content_type"
