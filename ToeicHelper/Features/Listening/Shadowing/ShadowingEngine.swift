@@ -198,7 +198,11 @@ final class ShadowingEngine: ObservableObject {
         if Task.isCancelled { return }
 
         phase = .recording(position: position)
-        let maxDuration = Double(sentence.durationMs) / 1000 * 1.3 + 1.0
+        // Trần an toàn, KHÔNG phải thời lượng kỳ vọng: `speech.record` tự dừng sau ~1.2s im lặng
+        // khi người dùng đọc xong, nên để rộng tay không làm phiên dài ra. Hệ số 1.3 cũ quá chật —
+        // người mới học đọc chậm hơn bản gốc là bị cắt giữa câu rồi bị chấm thiếu từ, tức là phạt
+        // đúng nhóm cần luyện nhất.
+        let maxDuration = max(6.0, Double(sentence.durationMs) / 1000 * 2.5 + 2.0)
 
         do {
             let recording = try await speech.record(maxDuration: maxDuration)

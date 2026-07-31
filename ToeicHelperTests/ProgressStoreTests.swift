@@ -50,8 +50,8 @@ struct ProgressStoreTests {
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         let store = ProgressStore(reporter: SpyReporter(), fileURL: fileURL)
-        store.recordSentenceCompleted(lessonID: "l1", totalSentences: 5, lessonTitle: "Bài 1", topic: "office")
-        store.recordSentenceCompleted(lessonID: "l1", totalSentences: 5)
+        store.recordSentenceCompleted(lessonID: "l1", position: 0, totalSentences: 5, lessonTitle: "Bài 1", topic: "office")
+        store.recordSentenceCompleted(lessonID: "l1", position: 1, totalSentences: 5)
         store.recordActivity(sentences: 2, seconds: 30)
 
         // Store mới đọc lại từ cùng file: dữ liệu offline còn nguyên (hàng đợi persist).
@@ -62,6 +62,45 @@ struct ProgressStoreTests {
         #expect(record?.lessonTitle == "Bài 1")
         #expect(reloaded.totalSentencesAllTime == 2)
         #expect(reloaded.totalSecondsAllTime == 30)
+    }
+
+    @Test func repeatingOneSentenceDoesNotMarkLessonFinished() throws {
+        let fileURL = tempFileURL()
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let store = ProgressStore(reporter: SpyReporter(), fileURL: fileURL)
+        // Làm đúng đúng một câu, lặp lại nhiều lần (kịch bản "Làm lại từ đầu" rồi làm lại câu đó).
+        for _ in 0..<10 {
+            store.recordSentenceCompleted(lessonID: "l1", position: 0, totalSentences: 5)
+        }
+
+        let record = try #require(store.progress(for: "l1"))
+        #expect(record.completedCount == 1)
+        #expect(record.isFinished == false)
+    }
+
+    @Test func distinctSentencesAccumulateAndFinishLesson() throws {
+        let fileURL = tempFileURL()
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let store = ProgressStore(reporter: SpyReporter(), fileURL: fileURL)
+        for position in 0..<5 {
+            store.recordSentenceCompleted(lessonID: "l1", position: position, totalSentences: 5)
+        }
+
+        let record = try #require(store.progress(for: "l1"))
+        #expect(record.completedCount == 5)
+        #expect(record.isFinished == true)
+    }
+
+    @Test func legacyRecordWithoutPositionsKeepsItsCount() {
+        // Dữ liệu cũ không có completedPositions: vẫn phải giữ nguyên số câu đã đếm được trước đây.
+        let legacy = LessonProgress(
+            lessonID: "l1", completedSentences: 4, totalSentences: 5, bestScore: 0, updatedAt: .now
+        )
+        #expect(legacy.completedPositions == nil)
+        #expect(legacy.completedCount == 4)
+        #expect(legacy.isFinished == false)
     }
 
     @Test func offlineReporterDoesNotLoseLocalData() async {
@@ -108,7 +147,7 @@ struct ProgressStoreTests {
 
         let reporter = SpyReporter()
         let store = ProgressStore(reporter: reporter, fileURL: fileURL)
-        store.recordSentenceCompleted(lessonID: "l1", totalSentences: 5, lessonTitle: "Bài 1", topic: "office")
+        store.recordSentenceCompleted(lessonID: "l1", position: 0, totalSentences: 5, lessonTitle: "Bài 1", topic: "office")
 
         // Remote mới hơn hẳn (năm sau) -> thắng, nhưng giữ title/topic cục bộ.
         let future = ISO8601DateFormatter().string(from: Date().addingTimeInterval(365 * 24 * 3600))
@@ -123,6 +162,8 @@ struct ProgressStoreTests {
         #expect(merged?.bestScore == 95)
         #expect(merged?.lessonTitle == "Bài 1")
         #expect(merged?.topic == "office")
+        // Server chỉ lưu tổng số câu — chi tiết câu nào đã đúng phải giữ lại từ bản cục bộ.
+        #expect(merged?.completedPositions == [0])
         // Bài chỉ có trên server được thêm vào local.
         #expect(store.progress(for: "l9")?.completedSentences == 1)
     }

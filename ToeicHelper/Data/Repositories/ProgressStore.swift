@@ -11,9 +11,19 @@ struct LessonProgress: Codable, Equatable, Hashable {
     // Metadata chỉ lưu cục bộ (không đẩy lên server) — optional để JSON cũ vẫn decode được.
     var lessonTitle: String?
     var topic: String?
+    /// Chỉ số các câu đã làm đúng. `nil` = dữ liệu cũ lưu trước khi có trường này, khi đó chỉ
+    /// còn `completedSentences` để dựa vào. Cần thiết vì `completedSentences` là bộ đếm cộng dồn:
+    /// làm đi làm lại đúng một câu cũng đẩy nó chạm tổng số câu và đánh dấu bài hoàn thành.
+    var completedPositions: [Int]?
+
+    /// Số câu đã hoàn thành thực sự: đếm câu phân biệt nếu có, và không bao giờ thụt xuống dưới
+    /// `completedSentences` (giữ nguyên dữ liệu cũ và mốc do `recordLessonFinished` đặt).
+    var completedCount: Int {
+        max(Set(completedPositions ?? []).count, completedSentences)
+    }
 
     var isFinished: Bool {
-        totalSentences > 0 && completedSentences >= totalSentences
+        totalSentences > 0 && completedCount >= totalSentences
     }
 }
 
@@ -87,11 +97,16 @@ final class ProgressStore: ObservableObject {
         lessonProgress[lessonID]
     }
 
-    func recordSentenceCompleted(lessonID: String, totalSentences: Int, lessonTitle: String? = nil, topic: String? = nil) {
+    /// Ghi nhận một câu vừa làm đúng. `position` là chỉ số câu trong bài — làm lại cùng một câu
+    /// không cộng thêm, nhờ vậy không thể đẩy bài lên "hoàn thành" bằng cách lặp một câu.
+    func recordSentenceCompleted(lessonID: String, position: Int, totalSentences: Int, lessonTitle: String? = nil, topic: String? = nil) {
         var record = lessonProgress[lessonID] ?? LessonProgress(
             lessonID: lessonID, completedSentences: 0, totalSentences: totalSentences, bestScore: 0, updatedAt: .now
         )
-        record.completedSentences = min(record.completedSentences + 1, totalSentences)
+        var positions = Set(record.completedPositions ?? [])
+        positions.insert(position)
+        record.completedPositions = positions.sorted()
+        record.completedSentences = min(max(record.completedSentences, positions.count), totalSentences)
         record.totalSentences = totalSentences
         record.updatedAt = .now
         if let lessonTitle { record.lessonTitle = lessonTitle }
@@ -280,10 +295,12 @@ final class ProgressStore: ObservableObject {
             )
             if let local = lessonProgress[entry.lessonID] {
                 if remoteDate > local.updatedAt {
-                    // Server không biết metadata cục bộ — giữ lại title/topic đã lưu.
+                    // Server không biết metadata cục bộ — giữ lại title/topic và danh sách câu
+                    // đã làm đúng (server chỉ lưu tổng số, ghi đè sẽ mất chi tiết từng câu).
                     var merged = remoteRecord
                     merged.lessonTitle = local.lessonTitle
                     merged.topic = local.topic
+                    merged.completedPositions = local.completedPositions
                     lessonProgress[entry.lessonID] = merged
                 }
             } else {
