@@ -14,9 +14,9 @@ struct WaveformExtractorTests {
         return dir.appendingPathComponent("\(UUID().uuidString).\(ext)")
     }
 
-    /// Ghi một file mono 44.1kHz; `amplitudeAt` trả biên độ (0...1) theo thời điểm giây.
-    private func writeTone(to url: URL, seconds: Double, amplitudeAt: (Double) -> Float) throws {
-        let sampleRate = 44_100.0
+    /// Ghi một file mono; `amplitudeAt` trả biên độ (0...1) theo thời điểm giây.
+    /// `sampleRate` mặc định 44.1kHz nhưng cho phép đổi để test nguồn ở rate khác (TTS thật là 24kHz).
+    private func writeTone(to url: URL, seconds: Double, sampleRate: Double = 44_100, amplitudeAt: (Double) -> Float) throws {
         let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
         let file = try AVAudioFile(forWriting: url, settings: format.settings)
 
@@ -76,6 +76,23 @@ struct WaveformExtractorTests {
 
         #expect(firstHalf.allSatisfy { $0 < 0.1 })
         #expect(secondHalf.allSatisfy { $0 > 0.5 })
+    }
+
+    @Test func envelopeSpansWholeFileAt24kHz() async throws {
+        // Regression: nguồn TTS thật là 24kHz. Nếu extractor giả định 44.1kHz thì mọi mẫu bị dồn
+        // vào ~54% cột đầu, phần còn lại thành đường phẳng. To đều suốt bài phải cho cột hoạt động
+        // ở cả đoạn cuối.
+        let url = tempURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try writeTone(to: url, seconds: 2.0, sampleRate: 24_000) { _ in 0.8 }
+
+        let envelope = await WaveformExtractor.envelope(from: url)
+        #expect(!envelope.isEmpty)
+        #expect(abs(envelope.duration - 2.0) < 0.05)
+
+        // 1/4 cột cuối phải có hoạt động thật — đây là chỗ bug sample-rate làm phẳng.
+        let lastQuarter = envelope.amplitudes.suffix(envelope.amplitudes.count / 4)
+        #expect(lastQuarter.allSatisfy { $0 > 0.3 })
     }
 
     @Test func longerAudioGivesMoreBuckets() async throws {

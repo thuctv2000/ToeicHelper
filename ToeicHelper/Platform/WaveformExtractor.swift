@@ -39,11 +39,17 @@ enum WaveformExtractor {
         let seconds = duration.seconds
         let bucketCount = max(1, min(Int(seconds * bucketsPerSecond), maxBuckets))
 
+        // Ép decode về mono 44.1kHz: nguồn thật là mp3 24kHz (TTS) hoặc .caf ở rate khác, mà việc
+        // chia mẫu vào cột dựa trên `sampleRate` này. Không ép thì số frame thực không khớp và
+        // toàn bộ âm thanh bị dồn vào phần đầu waveform, phần còn lại thành đường phẳng.
+        let sampleRate = 44_100.0
         guard let reader = try? AVAssetReader(asset: asset) else { return .empty }
         let output = AVAssetReaderTrackOutput(
             track: track,
             outputSettings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: sampleRate,
+                AVNumberOfChannelsKey: 1,
                 AVLinearPCMBitDepthKey: 32,
                 AVLinearPCMIsFloatKey: true,
                 AVLinearPCMIsBigEndianKey: false,
@@ -73,7 +79,7 @@ enum WaveformExtractor {
             }
 
             let framesInBuffer = data.count
-            let expectedTotal = max(1, Int(seconds * 44_100))
+            let expectedTotal = max(1, Int(seconds * sampleRate))
             for (offset, sample) in data.enumerated() {
                 let frameIndex = totalFrames + offset
                 let bucket = min(bucketCount - 1, frameIndex * bucketCount / expectedTotal)
