@@ -114,6 +114,9 @@ final class ShadowingEngine: ObservableObject {
         guard case .review(let position) = phase,
               let result = resultsStore.result(for: position),
               let fileName = result.recordingFileName else { return }
+        // Giọng mình luôn phát ở tốc độ thật, kể cả khi tốc độ nghe đang là 0.75× — và reset ở đây
+        // còn dọn luôn `transientRate` nếu lần "Bản gốc" trước bị cắt ngang trước khi kịp reset.
+        player.transientRate = nil
         let url = Self.recordingsDirectory().appendingPathComponent(fileName)
         player.play(urlString: url.absoluteString)
     }
