@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="index, follow">
+<title>Chính sách quyền riêng tư — ToeicHelper</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1c1c1e;
+    --muted: #6b6b70;
+    --accent: #0a84ff;
+    --line: #e5e5ea;
+    --card: #f7f7f9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --fg: #f2f2f7;
+      --muted: #98989f;
+      --accent: #0a84ff;
+      --line: #2c2c2e;
+      --card: #1c1c1e;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding: 0 20px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 48px 0 96px; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 8px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 20px; margin: 40px 0 12px; letter-spacing: -0.01em; }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  p, li { color: var(--fg); }
+  .muted { color: var(--muted); font-size: 15px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 16px 0;
+  }
+  .card p:first-child { margin-top: 0; }
+  .card p:last-child { margin-bottom: 0; }
+  code { background: var(--card); padding: 1px 6px; border-radius: 5px; font-size: 0.9em; }
+  footer { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Chính sách quyền riêng tư</h1>
+    <p class="muted">Ứng dụng ToeicHelper · Cập nhật lần cuối: 01/08/2026</p>
+  </header>
+
+  <p>ToeicHelper (“ứng dụng”, “chúng tôi”) là ứng dụng hỗ trợ học TOEIC bằng tiếng Việt. Trang này giải thích chúng tôi thu thập dữ liệu gì, dùng vào việc gì, và bạn kiểm soát dữ liệu của mình ra sao. Chúng tôi chỉ thu thập những gì cần để ứng dụng hoạt động — <strong>không quảng cáo, không bán dữ liệu, không theo dõi bạn giữa các ứng dụng khác</strong>.</p>
+
+  <h2>1. Dữ liệu chúng tôi thu thập</h2>
+
+  <h3>Tài khoản</h3>
+  <p>Mặc định bạn dùng ứng dụng qua một tài khoản ẩn danh (Firebase Authentication của Google) — không cần cung cấp thông tin cá nhân. Nếu bạn chọn đăng nhập bằng <strong>Apple</strong> hoặc <strong>Google</strong>, chúng tôi nhận mã định danh người dùng (uid) và, tùy lựa chọn của bạn khi đăng nhập, tên hiển thị và địa chỉ email. Chúng tôi dùng những thông tin này chỉ để nhận diện tài khoản và đồng bộ tiến độ học của bạn.</p>
+
+  <h3>Tiến độ học</h3>
+  <p>Tiến độ luyện nghe, số câu đã học, chuỗi ngày học và thống kê được gắn với tài khoản của bạn và đồng bộ lên máy chủ của chúng tôi (<code>zipmaster.cc</code>) để bạn tiếp tục học trên thiết bị khác. Từ vựng và thẻ ghi nhớ (flashcard) bạn tạo được lưu trên chính thiết bị của bạn.</p>
+
+  <h3>Ghi âm giọng nói (tính năng Shadowing)</h3>
+  <div class="card">
+    <p>Khi bạn luyện Shadowing, ứng dụng dùng micro để ghi âm giọng đọc của bạn và dùng nhận diện giọng nói của Apple (chạy trên thiết bị) để chấm điểm.</p>
+    <p><strong>Với người dùng miễn phí:</strong> bản ghi âm và việc chấm điểm diễn ra hoàn toàn <strong>trên thiết bị</strong>, không gửi đi đâu cả.</p>
+    <p><strong>Với người dùng Premium sử dụng chấm phát âm chi tiết:</strong> đoạn ghi âm được gửi tới máy chủ của chúng tôi, rồi chuyển tiếp tới dịch vụ Microsoft Azure Speech để chấm điểm từng từ. Bản ghi chỉ dùng cho mục đích chấm điểm ngay lúc đó, không dùng vào việc khác.</p>
+  </div>
+
+  <h3>Thông báo</h3>
+  <p>Nếu bạn bật thông báo đẩy, chúng tôi đăng ký một mã thiết bị (Firebase Cloud Messaging token) với máy chủ để gửi nhắc nhở học tập. Bạn có thể tắt thông báo bất cứ lúc nào trong phần Cài đặt của ứng dụng hoặc của thiết bị.</p>
+
+  <h3>Mua hàng</h3>
+  <p>Gói Premium được xử lý qua Apple (StoreKit). Chúng tôi chỉ nhận trạng thái quyền lợi (đã đăng ký hay chưa) từ Apple — chúng tôi <strong>không</strong> nhận và không lưu trữ thông tin thẻ hay chi tiết thanh toán của bạn.</p>
+
+  <h3>Tra cứu từ</h3>
+  <p>Khi bạn tra một từ tiếng Anh, từ đó được gửi tới dịch vụ dịch MyMemory và dịch vụ từ điển dictionaryapi.dev để lấy nghĩa tiếng Việt và phiên âm. Chúng tôi không gửi kèm danh tính của bạn trong các yêu cầu này.</p>
+
+  <h2>2. Dịch vụ của bên thứ ba</h2>
+  <p>Ứng dụng sử dụng các dịch vụ sau. Việc xử lý dữ liệu của họ tuân theo chính sách riêng của từng bên:</p>
+  <ul>
+    <li><strong>Google Firebase</strong> — xác thực đăng nhập và gửi thông báo (<a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">chính sách</a>)</li>
+    <li><strong>Apple</strong> — Đăng nhập bằng Apple và xử lý thanh toán qua App Store (<a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">chính sách</a>)</li>
+    <li><strong>Microsoft Azure Speech</strong> — chấm phát âm chi tiết cho người dùng Premium (<a href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener">chính sách</a>)</li>
+    <li><strong>MyMemory</strong> và <strong>dictionaryapi.dev</strong> — dịch nghĩa và phiên âm khi tra từ</li>
+    <li><strong>Cloudflare R2</strong> — lưu trữ và phân phối tệp âm thanh bài học</li>
+  </ul>
+
+  <h2>3. Chúng tôi KHÔNG làm gì</h2>
+  <ul>
+    <li>Không hiển thị quảng cáo và không dùng mạng lưới quảng cáo.</li>
+    <li>Không bán hay cho thuê dữ liệu cá nhân của bạn.</li>
+    <li>Không theo dõi hoạt động của bạn trên các ứng dụng hoặc website khác.</li>
+  </ul>
+
+  <h2>4. Lưu trữ và xóa dữ liệu</h2>
+  <p>Bạn có thể <strong>xóa tài khoản ngay trong ứng dụng</strong> tại tab <em>Tài khoản → Xóa tài khoản</em>. Thao tác này xóa dữ liệu tài khoản trên máy chủ và dữ liệu học tập lưu cục bộ trên thiết bị. Việc xóa là vĩnh viễn và không thể hoàn tác.</p>
+
+  <h2>5. Trẻ em</h2>
+  <p>Ứng dụng không hướng tới trẻ em dưới 13 tuổi (hoặc dưới độ tuổi tối thiểu theo quy định tại nơi bạn sinh sống). Chúng tôi không cố ý thu thập dữ liệu của trẻ em.</p>
+
+  <h2>6. Thay đổi chính sách</h2>
+  <p>Chúng tôi có thể cập nhật chính sách này. Khi có thay đổi quan trọng, chúng tôi sẽ cập nhật ngày ở đầu trang. Việc bạn tiếp tục sử dụng ứng dụng đồng nghĩa với việc chấp nhận chính sách đã cập nhật.</p>
+
+  <h2>7. Liên hệ</h2>
+  <div class="card">
+    <p>Nếu bạn có câu hỏi về quyền riêng tư hoặc muốn yêu cầu về dữ liệu của mình, vui lòng liên hệ:</p>
+    <p><strong>Email:</strong> <a href="mailto:HÃY_ĐIỀN_EMAIL_HỖ_TRỢ">HÃY_ĐIỀN_EMAIL_HỖ_TRỢ</a></p>
+  </div>
+
+  <footer>
+    <p class="muted">© 2026 ToeicHelper. <a href="terms.html">Điều khoản sử dụng</a></p>
+  </footer>
+</div>
+</body>
+</html>
